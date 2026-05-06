@@ -69,13 +69,7 @@ def evaluate_b3(
     test_image_only = bool(cfg["test_image_only"])
 
     nc_method = cfg["noise_correction"]["method"]
-    if nc_method == "rcvpca":
-        raise NotImplementedError(
-            "B3 noise_correction.method='rcvpca' delegates to "
-            "v4msb_bench.evaluation.controls.t1b_rcvpca, scheduled for Stage 3. "
-            "v0.1 only supports method='off' (raw participation-ratio D_eff)."
-        )
-    if nc_method != "off":
+    if nc_method not in ("off", "rcvpca"):
         raise ValueError(
             f"Unknown noise_correction.method={nc_method!r}; expected 'off' or 'rcvpca'."
         )
@@ -117,6 +111,17 @@ def evaluate_b3(
             "K_cumvar": K,
         },
     }
+
+    # noise_correction.method='rcvpca' delegates to T1-B (Stage 3 hook).
+    if nc_method == "rcvpca":
+        from v4msb_bench.evaluation.controls.t1b_rcvpca import evaluate_t1b
+        t1b_out = evaluate_t1b(
+            cache_path=None,
+            config={"area": area, "eval_window_ms": list(eval_win),
+                    "n_split": 50, "rng_seed": 2026},
+        )
+        numerical_results["neural"]["d_eff_nc"] = float(t1b_out["numerical_results"]["d_eff_nc"])
+        numerical_results["neural"]["d_eff_nc_method"] = "rcvpca (T1-B)"
 
     # Optional model side
     if predictions is not None:

@@ -63,14 +63,18 @@ def test_b3_cumvar_in_unit_interval(b3_inputs):
     assert (c >= 0).all() and (c <= 1).all()
 
 
-def test_b3_rcvpca_method_raises(b3_inputs):
-    """noise_correction.method='rcvpca' raises NotImplementedError pointing at Stage 3."""
+def test_b3_rcvpca_method_invalid_arg(b3_inputs):
+    """noise_correction.method='nonsense' raises ValueError listing legal options.
+
+    (Stage 3+ delegation: 'rcvpca' is now supported via T1-B hook; no longer
+    raises. This test now guards the typo path.)
+    """
     psth, pred = b3_inputs
-    with pytest.raises(NotImplementedError, match="rcvpca|Stage 3|t1b"):
+    with pytest.raises(ValueError, match="Unknown noise_correction.method"):
         evaluate_b3(psth=psth, predictions=pred, area="v4",
                     config={"eval_window_ms": [60, 200],
                             "d_eff_method": "participation_ratio",
-                            "noise_correction": {"method": "rcvpca"},
+                            "noise_correction": {"method": "nonsense"},
                             "K_cumvar": 10})
 
 

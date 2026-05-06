@@ -149,6 +149,24 @@ def small_subset_cache(tmp_path_factory, small_subset_files_present) -> Path:
         for src in pred_dir_src.glob("*.npz"):
             shutil.copy2(src, pred_dir_dst / src.name)
 
+    # Stage 3: link the derived artifacts from dev cache if present (cluster
+    # membership + b4b best_layer arrays + b4 crossnobis RDM + raster).
+    # These are not part of the small_subset (require full data). Tests that
+    # need them either receive the dev-cache copies here or skip gracefully.
+    import os as _os
+    dev_cache = _os.environ.get("V4MSB_BENCH_CACHE")
+    if dev_cache:
+        from pathlib import Path as _P
+        dev = _P(dev_cache)
+        for name in ("cluster_membership.npz", "b4b_best_layer_arrays.npz",
+                     "b4_crossnobis_rdm.npz"):
+            src = dev / name
+            if src.exists():
+                try:
+                    shutil.copy2(src, target / name)
+                except OSError:
+                    pass
+
     return target
 
 

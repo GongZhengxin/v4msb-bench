@@ -17,16 +17,27 @@ Stage 2 ships only the 5 main axes:
   alignment) over peak/late windows.
 """
 
+from v4msb_bench.evaluation.controls import (
+    evaluate_t1a,
+    evaluate_t1b,
+    evaluate_t1d,
+    evaluate_t1e,
+    evaluate_t2d,
+    evaluate_t3a,
+    evaluate_t3b,
+    evaluate_t3c,
+    evaluate_t3d,
+)
 from v4msb_bench.evaluation.main_axes.b1_psth_baseline import evaluate_b1
 from v4msb_bench.evaluation.main_axes.b2_phase_reordering import evaluate_b2
 from v4msb_bench.evaluation.main_axes.b3_dimensionality import evaluate_b3
 from v4msb_bench.evaluation.main_axes.b5_cross_temporal import evaluate_b5
 from v4msb_bench.evaluation.main_axes.b7_covariance import evaluate_b7
+from v4msb_bench.evaluation.supp_axes import evaluate_b4, evaluate_b4b, evaluate_b6
 
 __all__ = [
-    "evaluate_b1",
-    "evaluate_b2",
-    "evaluate_b3",
-    "evaluate_b5",
-    "evaluate_b7",
+    "evaluate_b1", "evaluate_b2", "evaluate_b3", "evaluate_b5", "evaluate_b7",
+    "evaluate_b4", "evaluate_b4b", "evaluate_b6",
+    "evaluate_t1a", "evaluate_t1b", "evaluate_t1d", "evaluate_t1e", "evaluate_t2d",
+    "evaluate_t3a", "evaluate_t3b", "evaluate_t3c", "evaluate_t3d",
 ]

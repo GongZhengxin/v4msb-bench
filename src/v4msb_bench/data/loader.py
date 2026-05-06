@@ -686,6 +686,180 @@ def load_b2_floor(
     )
 
 
+# ---------------------------------------------------------------------------
+# load_raster (Stage 3, raw raster — T1-B critical path)
+# ---------------------------------------------------------------------------
+
+
+def load_raster(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+) -> dict[str, np.ndarray]:
+    """Load 5 ms binned raster for fix-success NSD-test trials.
+
+    Source: ``raster_5ms_<area>.npz`` extracted by
+    ``scripts/build_raster_artifact.py`` from canonical TrialRaster_*.h5.
+
+    Returns
+    -------
+    dict
+        * ``raster_5ms`` (n_unit, n_test_trial, 60) int — per-trial spike
+          counts in 5 ms bins, post-onset window.
+        * ``trial_stim_index`` (n_test_trial,) int64 — NSD stim_index per trial.
+        * ``bin_centers_ms`` (60,) float — post-onset bin centers.
+        * ``unit_id`` (n_unit,) int64 — UnitProp 1-indexed IDs of reliability-
+          passing units.
+        * ``pre_onset_ms``, ``post_onset_ms`` (int) — extraction window.
+
+    NOTE: This is **raw raster**, not a derived artifact — no `_artifact_kind`
+    metadata. T1-B reproducibility (D_eff_V4_nc=61) computes from this directly.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+
+    p = _resolve_file(f"raster_5ms_{area}.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        out = {
+            "raster_5ms": np.asarray(d["raster_5ms"]),
+            "trial_stim_index": np.asarray(d["trial_stim_index"], dtype=np.int64),
+            "bin_centers_ms": np.asarray(d["bin_centers_ms"], dtype=np.float64),
+            "unit_id": np.asarray(d["unit_id"], dtype=np.int64),
+            "pre_onset_ms": int(d["pre_onset_ms"]),
+            "post_onset_ms": int(d["post_onset_ms"]),
+        }
+    expected_n = UNIT_COUNT[area]
+    if out["raster_5ms"].shape[0] != expected_n:
+        raise ValueError(
+            f"raster_5ms n_unit {out['raster_5ms'].shape[0]} != expected {expected_n} "
+            f"for area={area}."
+        )
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Derived artifacts (Stage 3): B4 crossnobis RDM, B4b best_layer, cluster_mem
+# ---------------------------------------------------------------------------
+
+
+def _validate_derived_metadata(
+    payload: dict[str, np.ndarray] | "np.lib.npyio.NpzFile",
+    artifact_name: str,
+) -> None:
+    """Validate that a derived artifact npz carries the required metadata."""
+    required = {"_artifact_kind", "_source_pipeline", "_raw_inputs_required", "_caveat"}
+    missing = required - set(payload.files if hasattr(payload, "files") else payload.keys())
+    if missing:
+        raise ValueError(
+            f"Derived artifact {artifact_name} is missing required metadata fields "
+            f"{missing}. v4msb_bench refuses to use untagged derived data."
+        )
+    kind = str(payload["_artifact_kind"])
+    if kind != "derived":
+        raise ValueError(
+            f"Derived artifact {artifact_name} has _artifact_kind={kind!r}, "
+            f"expected 'derived'."
+        )
+
+
+def load_b4_crossnobis_rdm(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+) -> dict[str, np.ndarray]:
+    """Load pre-computed B4 crossnobis-Mahalanobis RDM (38-bin).
+
+    **Derived artifact**: pre-computed by
+    ``legacy/scripts/sprint_v18_2/recompute_neural_rdm_5ms_38bin.py`` from
+    the raster (LedoitWolf-shrunk Σ̂; 2-fold image-wise split). Recompute
+    requires raster + shrinkage estimator pipeline.
+
+    Returns
+    -------
+    dict with keys ``rdm_triu`` (n_bin=38, n_pair=492528) float32,
+    ``bin_centers_ms`` (38,), ``n_image`` (), plus the metadata block.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    p = _resolve_file("b4_crossnobis_rdm.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        _validate_derived_metadata(d, "b4_crossnobis_rdm")
+        return {
+            "rdm_triu": np.asarray(d[f"rdm_triu_{area}"], dtype=np.float32),
+            "bin_centers_ms": np.asarray(d["bin_centers_ms"], dtype=np.float64),
+            "n_image": int(d["n_image"]),
+        }
+
+
+def load_b4b_best_layer_arrays(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    ref_dnn: str = "resnet50",
+) -> dict[str, np.ndarray]:
+    """Load pre-computed B4b best-layer 38-bin sequences per (source, area).
+
+    **Derived artifact**: pre-computed by
+    ``legacy/scripts/sprint_v18_2/t1.8.2_b4b_layer_time_rsa.py`` and
+    ``sprint_v18_3/t1.8.3_b4b_cross_dnn_rsa.py``. Recompute requires DNN
+    feature h5 cache (~174 GB, NOT shipped).
+
+    Parameters
+    ----------
+    ref_dnn : str
+        Reference DNN ladder name; "resnet50" is the canonical post-D2.
+
+    Returns
+    -------
+    dict
+        Each key is ``"{source}_{area}"`` (e.g. ``"neural_v4"`` or
+        ``"M1_msb"``); each value is an int array of length 38 (best layer
+        index per eval bin). Plus metadata fields.
+    """
+    p = _resolve_file("b4b_best_layer_arrays.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        _validate_derived_metadata(d, "b4b_best_layer_arrays")
+        prefix = f"{ref_dnn}__"
+        out: dict[str, np.ndarray] = {}
+        for k in d.files:
+            if k.startswith(prefix):
+                short = k[len(prefix):]
+                out[short] = np.asarray(d[k], dtype=np.int64)
+    if not out:
+        raise ValueError(
+            f"No best_layer arrays found for ref_dnn={ref_dnn!r}. "
+            f"Try one of: 'resnet50' (canonical) or 'dinov3' (cross-DNN)."
+        )
+    return out
+
+
+def load_cluster_membership(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+    graph: str = "A",
+    algo: str = "leiden",
+) -> dict[str, np.ndarray]:
+    """Load pre-computed cluster membership arrays (B6 RRR cluster lens).
+
+    **Derived artifact**: pre-computed by within-area community detection.
+
+    Returns dict with ``cluster_id`` (n_unit_active,), ``stability``
+    (n_unit_active,), ``active_idx`` (n_unit_active,) — indices into the
+    canonical 447 V4 / 428 MSB unit set.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    A = area.upper()
+    p = _resolve_file("cluster_membership.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        _validate_derived_metadata(d, "cluster_membership")
+        return {
+            "cluster_id": np.asarray(d[f"cluster_id_{graph}_{A}_{algo}"], dtype=np.int64),
+            "stability": np.asarray(d[f"stability_{graph}_{A}"], dtype=np.float64),
+            "active_idx": np.asarray(d[f"active_idx_{graph}_{A}"], dtype=np.int64),
+        }
+
+
 __all__ = [
     "AREAS",
     "DEFAULT_BIN_CENTERS_MS",
@@ -705,4 +879,8 @@ __all__ = [
     "load_noise_ceiling",
     "load_model_predictions",
     "load_b2_floor",
+    "load_raster",
+    "load_b4_crossnobis_rdm",
+    "load_b4b_best_layer_arrays",
+    "load_cluster_membership",
 ]
