@@ -6,7 +6,7 @@ propagation, scale) that the small-subset unit tests cannot.
 
 Run via::
 
-    bash scripts/smoke_harness.sh stage-1
+    python scripts/smoke_harness.py 1
 
 Any assertion failure raises and triggers the smoke-harness `set -e` to halt
 with a non-zero exit. The escalation log path (``legacy/refactor_escalation.log``)

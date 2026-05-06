@@ -51,13 +51,18 @@ all = [
     "v4msb-bench[test,release]",
 ]
 
-[project.urls]
-"Homepage" = "[ANONYMIZED-URL]"
-"Repository" = "[ANONYMIZED-URL]"
-"Issue tracker" = "[ANONYMIZED-URL]"
+# [project.urls] intentionally omitted for anonymous NeurIPS 2026 review.
+# Restored at camera-ready (see .github/ANONYMOUS_PREP.md).
+# Including any URL field with [ANONYMIZED-URL] placeholder fails
+# pyproject.toml schema validation — must be a real URL or absent.
+
+[tool.setuptools]
+package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["v4msb_bench*"]
+namespaces = false
 
 [tool.setuptools.package-data]
 v4msb_bench = ["py.typed"]
