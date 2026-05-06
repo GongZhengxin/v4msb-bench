@@ -16,7 +16,20 @@ V4MSB is a benchmark for evaluating dynamic representation in deep vision models
 ```bash
 git clone <repo-url>
 cd v4msb-bench
-pip install -e .
+python -m venv .venv
+# Activate the venv:
+#   Linux/macOS:   source .venv/bin/activate
+#   Windows PS:    .\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
+> **Important on Windows**: always invoke pip as ``python -m pip ...`` rather than bare ``pip ...``. On systems with multiple Python installations (system Python + miniconda + uv venv), bare ``pip`` may resolve to the wrong interpreter's package manager via PATH (``where pip``), silently installing into a different environment than the one you just activated. ``python -m pip`` always uses the active Python's pip.
+
+After install, verify the package is registered to the venv (not system Python):
+
+```bash
+python -m pip show v4msb-bench
+# Location: ...should contain 'src' AND your venv path (e.g. '.venv/Lib/site-packages')
 ```
 
 ### 2. Configure cache location
