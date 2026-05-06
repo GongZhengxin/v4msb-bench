@@ -40,6 +40,8 @@ CANONICAL_NAMES = {
     "noise_ceiling": "noise_ceiling_5ms.npz",
     "test_split": "test_split.json",
     "b2_floor": "b2_floor.npz",
+    "t1a_rf_predictions_v4": "t1a_d_eff_traj_v4.npz",
+    "t1a_rf_predictions_msb": "t1a_d_eff_traj_msb.npz",
 }
 
 MODEL_PRED_NAMES = {  # CLI key -> canonical filename in cache
@@ -84,6 +86,14 @@ def main() -> int:
     parser.add_argument("--test-split", type=Path, required=True, dest="test_split")
     parser.add_argument("--b2-floor", type=Path, required=False, dest="b2_floor",
                         help="Source path for B2 split-half drift floor .npz (Stage 2+).")
+    parser.add_argument("--t1a-rf-predictions", type=Path, required=False,
+                        dest="t1a_rf_predictions_v4",
+                        help="Source path for T1-A V4 derived artifact "
+                             "(t1a_d_eff_traj_v4.npz, built by build_t1a_artifact.py).")
+    parser.add_argument("--t1a-rf-predictions-msb", type=Path, required=False,
+                        dest="t1a_rf_predictions_msb",
+                        help="Source path for T1-A MSB derived artifact (optional; "
+                             "sprint v1.6 ran V4 only).")
     # Optional model_predictions sources (Stage 2+). Repeated --pred KEY=PATH.
     parser.add_argument("--pred", action="append", default=[], dest="preds",
                         help="Model predictions source (repeatable). Format: KEY=PATH. KEY ∈ "
@@ -100,6 +110,10 @@ def main() -> int:
     }
     if args.b2_floor is not None:
         sources["b2_floor"] = args.b2_floor
+    if args.t1a_rf_predictions_v4 is not None:
+        sources["t1a_rf_predictions_v4"] = args.t1a_rf_predictions_v4
+    if args.t1a_rf_predictions_msb is not None:
+        sources["t1a_rf_predictions_msb"] = args.t1a_rf_predictions_msb
 
     pred_sources: dict[str, Path] = {}
     for spec in args.preds:

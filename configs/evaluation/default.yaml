@@ -86,7 +86,9 @@ t1b_rcvpca:
   rng_seed: 2026  # independent of sprint v1.6 seed=42 per D6 task B7
 
 t1d_filter_sweep:
-  threshold_grid: [0.10, 0.13, 0.16, 0.20, 0.25, 0.30]
+  # Cache is pre-filtered at default 0.16; looser thresholds would require
+  # raw-raster rebuild (see sprint v16). Sweep restricted to default + stricter.
+  threshold_grid: [0.16, 0.30, 0.50]
 
 t1e_d_eff_definitions:
   methods:

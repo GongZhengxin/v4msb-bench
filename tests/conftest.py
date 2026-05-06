@@ -159,7 +159,8 @@ def small_subset_cache(tmp_path_factory, small_subset_files_present) -> Path:
         from pathlib import Path as _P
         dev = _P(dev_cache)
         for name in ("cluster_membership.npz", "b4b_best_layer_arrays.npz",
-                     "b4_crossnobis_rdm.npz"):
+                     "b4_crossnobis_rdm.npz",
+                     "t1a_d_eff_traj_v4.npz", "t1a_d_eff_traj_msb.npz"):
             src = dev / name
             if src.exists():
                 try:

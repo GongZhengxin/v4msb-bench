@@ -16,6 +16,10 @@ For NeurIPS double-blind review, anonymous mirror at: `[ANONYMIZED-4OPEN-OR-HF-A
 | `noise_ceiling_5ms.npz` | TBD MB | Split-A (per-(image, unit) trajectory) + Split-B (per-(bin, unit) image-tuning) reliability arrays for the 993 test images |
 | `test_split.json` | TBD KB | NSD train/test stim_index split (9007 / 993) + FOB localizer indices |
 | `model_predictions/` | TBD GB | M1/M2/M3/M4 readout predictions on the 993 test images (Stage 2+) |
+| `b4_crossnobis_rdm.npz` | TBD MB | **Derived**. Pre-computed crossnobis-Mahalanobis RDM (38-bin, V4 + MSB) — see Stage 3 release notes. |
+| `b4b_best_layer_arrays.npz` | TBD KB | **Derived**. Pre-computed B4b layer-time RSA best-layer 38-bin sequences per (ref_DNN, source, area). |
+| `cluster_membership.npz` | TBD KB | **Derived**. Pre-computed B6 within-area cluster membership arrays. |
+| `t1a_d_eff_traj_v4.npz` | ~4 KB | **Derived**. Pre-computed T1-A architectural-ceiling D_eff trajectory (60 bins, V4); sprint v1.6 anchor 214.91 in eval window [60, 200] ms. |
 
 (Sizes filled in at Stage 5 release prep.)
 

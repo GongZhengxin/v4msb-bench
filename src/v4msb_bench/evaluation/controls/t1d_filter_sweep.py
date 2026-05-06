@@ -1,4 +1,13 @@
-"""T1-D — reliability filter sweep on D_eff."""
+"""T1-D — reliability filter sweep on D_eff.
+
+Per sprint v16 reference (``scripts/sprint_v16/t1d_filter_sensitivity.py``):
+the per-stim PSTH cache is *already pre-filtered* at the canonical default
+threshold (test_reliab >= 0.16), so reliability thresholds *below* default
+cannot be honoured without rebuilding the cache from raw raster. Sprint v16
+therefore restricted its actual sweep to ``[default, strict, very_strict] =
+[0.16, 0.30, 0.50]`` and reported fold_change = 1.6131 for V4 over that grid.
+We mirror that grid here as the canonical default to reproduce the anchor.
+"""
 
 from __future__ import annotations
 
@@ -19,8 +28,11 @@ AXIS_ID = "t1d"
 
 
 def _default_config() -> dict[str, Any]:
+    # Thresholds < 0.16 are NOT swept: the per_stim PSTH cache is pre-filtered
+    # at default (>= 0.16), so looser thresholds would require rebuilding the
+    # cache from raw raster — see sprint v16 t1d_filter_sensitivity.py.
     return {
-        "thresholds": [0.10, 0.13, 0.16, 0.20, 0.25, 0.30],
+        "thresholds": [0.16, 0.30, 0.50],
         "eval_window_ms": [60, 200],
         "area": "v4",
     }
@@ -75,7 +87,11 @@ def evaluate_t1d(
             "anchor": {"sprint_v16_fold_change_v4": 1.6131},
         },
         "methodology_neural": (
-            "Reliability threshold sweep over [0.10, 0.30]; per threshold compute "
+            "Reliability threshold sweep over [default, strict, very_strict] = "
+            "[0.16, 0.30, 0.50]; thresholds below default (0.16) are skipped "
+            "because the per_stim PSTH cache is pre-filtered at default and "
+            "looser thresholds would require rebuilding from raw raster (see "
+            "sprint v16 t1d_filter_sensitivity.py). Per threshold: compute "
             "post-filter unit set, then z-scored covariance + participation ratio "
             "D_eff per bin; median over eval window. fold_change = max / min."
         ),

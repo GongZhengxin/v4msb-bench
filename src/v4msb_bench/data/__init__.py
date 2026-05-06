@@ -17,6 +17,7 @@ from v4msb_bench.data.loader import (
     load_psth,
     load_raster,
     load_reliability_mask,
+    load_t1a_d_eff_traj,
     load_test_split,
     resolve_cache_path,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "load_raster",
     "load_b4_crossnobis_rdm",
     "load_b4b_best_layer_arrays",
+    "load_t1a_d_eff_traj",
     "load_cluster_membership",
     "resolve_cache_path",
 ]

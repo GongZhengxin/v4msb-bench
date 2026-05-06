@@ -36,6 +36,10 @@ def _has_cluster(cache):
     return (cache / "cluster_membership.npz").exists()
 
 
+def _has_t1a_artifact(cache, area: str = "v4"):
+    return (cache / f"t1a_d_eff_traj_{area}.npz").exists()
+
+
 # =============================================================================
 # T1-A
 # =============================================================================
@@ -43,27 +47,61 @@ def _has_cluster(cache):
 
 def test_t1a_schema_and_value_range(small_subset_cache, monkeypatch_unit_count,
                                      small_subset_predictions_present):
-    if not small_subset_predictions_present:
-        pytest.skip("predictions subset missing")
+    """T1-A loads pre-computed derived artifact; canonical sprint config required."""
+    if not _has_t1a_artifact(small_subset_cache, "v4"):
+        pytest.skip("t1a_d_eff_traj_v4.npz not in cache (set V4MSB_BENCH_CACHE)")
     out = evaluate_t1a(cache_path=small_subset_cache,
-                       config={"n_features": 200, "alpha": 100.0, "rng_seed": 42,
+                       config={"n_features": 10000, "alpha": 100.0, "rng_seed": 42,
                                "eval_window_ms": [60, 200], "area": "v4"})
     assert out["axis_id"] == "t1a"
     nr = out["numerical_results"]
     assert "d_eff_random_test" in nr
     assert nr["d_eff_random_test"] > 0
+    # Tight anchor band: sprint v1.6 anchor 214.91 +/- 5%.
+    d_eff = nr["d_eff_random_test"]
+    assert 204 <= d_eff <= 226, (
+        f"T1-A D_eff_random_test={d_eff:.4f} outside anchor band [204, 226] "
+        f"(sprint v1.6 anchor 214.91 +/- 5%)."
+    )
 
 
 def test_t1a_seed_determinism(small_subset_cache, monkeypatch_unit_count,
                                small_subset_predictions_present):
-    if not small_subset_predictions_present:
-        pytest.skip("predictions subset missing")
-    cfg = {"n_features": 200, "alpha": 100.0, "rng_seed": 42,
+    """T1-A is now deterministic by construction (loads frozen trajectory)."""
+    if not _has_t1a_artifact(small_subset_cache, "v4"):
+        pytest.skip("t1a_d_eff_traj_v4.npz not in cache (set V4MSB_BENCH_CACHE)")
+    cfg = {"n_features": 10000, "alpha": 100.0, "rng_seed": 42,
            "eval_window_ms": [60, 200], "area": "v4"}
     a = evaluate_t1a(cache_path=small_subset_cache, config=cfg)
     b = evaluate_t1a(cache_path=small_subset_cache, config=cfg)
     assert a["numerical_results"]["d_eff_random_test"] == \
            b["numerical_results"]["d_eff_random_test"]
+
+
+def test_t1a_anchor_bit_identical(small_subset_cache, monkeypatch_unit_count):
+    """T1-A loads frozen sprint v1.6 trajectory; anchor reproduces bit-identically."""
+    if not _has_t1a_artifact(small_subset_cache, "v4"):
+        pytest.skip("t1a_d_eff_traj_v4.npz not in cache (set V4MSB_BENCH_CACHE)")
+    out = evaluate_t1a(cache_path=small_subset_cache,
+                       config={"n_features": 10000, "alpha": 100.0, "rng_seed": 42,
+                               "eval_window_ms": [60, 200], "area": "v4"})
+    d = out["numerical_results"]["d_eff_random_test"]
+    # Sprint summary stored 214.90737915039062 (float32 round-trip); we load
+    # via float64 so equality is exact w.r.t. the artifact's stored value.
+    assert abs(d - 214.91) < 0.01, (
+        f"T1-A V4 D_eff_random_test={d:.6f} differs from sprint anchor 214.91 "
+        f"by more than 0.01 — artifact may be stale."
+    )
+
+
+def test_t1a_alpha_validation(small_subset_cache, monkeypatch_unit_count):
+    """T1-A rejects alpha != 100 (sprint canonical)."""
+    if not _has_t1a_artifact(small_subset_cache, "v4"):
+        pytest.skip("t1a_d_eff_traj_v4.npz not in cache (set V4MSB_BENCH_CACHE)")
+    with pytest.raises(ValueError, match="alpha"):
+        evaluate_t1a(cache_path=small_subset_cache,
+                     config={"n_features": 10000, "alpha": 1.0, "rng_seed": 42,
+                             "eval_window_ms": [60, 200], "area": "v4"})
 
 
 # =============================================================================
@@ -77,6 +115,30 @@ def test_t1d_schema(small_subset_cache, monkeypatch_unit_count,
                         config={"thresholds": [0.16], "eval_window_ms": [60, 200], "area": "v4"})
     assert out["axis_id"] == "t1d"
     assert "d_eff_per_threshold" in out["numerical_results"]
+
+
+def test_t1d_fold_change_anchor():
+    """T1-D default sweep [0.16, 0.30, 0.50] reproduces sprint v16 anchor 1.6131
+    (V4) within +/-10%. Requires real cache via V4MSB_BENCH_CACHE; skips otherwise.
+
+    Thresholds < default (0.16) are intentionally excluded because the per_stim
+    PSTH cache is pre-filtered at default — sweeping looser would need a raw
+    raster rebuild (see sprint v16 t1d_filter_sensitivity.py).
+    """
+    import os
+    from pathlib import Path
+
+    cache_env = os.environ.get("V4MSB_BENCH_CACHE")
+    if not cache_env or not Path(cache_env).expanduser().is_dir():
+        pytest.skip("V4MSB_BENCH_CACHE not set or not a directory; real cache required")
+
+    out = evaluate_t1d(config=None)  # uses _default_config: [0.16, 0.30, 0.50]
+    fc = out["numerical_results"]["fold_change"]
+    anchor = 1.6131
+    assert 1.45 <= fc <= 1.78, (
+        f"T1-D fold_change {fc:.4f} outside band [1.45, 1.78] "
+        f"(anchor {anchor}, +/-10%)"
+    )
 
 
 # =============================================================================
@@ -218,6 +280,54 @@ def test_b6_three_lenses(small_subset_cache, monkeypatch_unit_count,
     nr = out["numerical_results"]
     assert "lens_1_rank_95" in nr and "lens_2_d_comm" in nr
     assert "lens_3b_nc_r_squared_per_model" in nr
+
+
+def test_b6_lens1_rank95_anchor_band():
+    """Lens 1 rank-95 anchor 67 ±15% on real cache (no subset).
+
+    Reproduces sprint v18 RRR rank-95 convention: 50/50 image split,
+    Ridge alpha=1000, SVD on test-set predictions, rank where
+    cumvar(s²) ≥ 0.95. Skip if real cache not configured.
+    """
+    import os as _os
+    if not _os.environ.get("V4MSB_BENCH_CACHE"):
+        pytest.skip("V4MSB_BENCH_CACHE not set; skip real-cache anchor test")
+    from pathlib import Path as _P
+    cache = _P(_os.environ["V4MSB_BENCH_CACHE"])
+    if not (cache / "cluster_membership.npz").exists():
+        pytest.skip("cluster_membership.npz not in real cache")
+    out = evaluate_b6()
+    rank95 = out["numerical_results"]["lens_1_rank_95"]
+    # Anchor 67 ±15% → [57, 77]
+    assert 57 <= rank95 <= 77, (
+        f"B6 lens-1 rank_95 {rank95} outside anchor band [57, 77] (anchor 67)"
+    )
+
+
+def test_b6_lens3b_nc_r2_anchor_band():
+    """Lens 3b nc_R² anchor 0.39-0.44 ±~10% across 4 models on real cache.
+
+    Reproduces sprint v18.2 RRR ``rrr_cv_per_rank`` (combined V4→MSB,
+    model V4 prediction → neural MSB phase-mean): 5-fold CV, alpha=1000,
+    median per-unit r2 / r_full². Skip if real cache not configured.
+    """
+    import os as _os
+    if not _os.environ.get("V4MSB_BENCH_CACHE"):
+        pytest.skip("V4MSB_BENCH_CACHE not set; skip real-cache anchor test")
+    from pathlib import Path as _P
+    cache = _P(_os.environ["V4MSB_BENCH_CACHE"])
+    if not (cache / "cluster_membership.npz").exists():
+        pytest.skip("cluster_membership.npz not in real cache")
+    out = evaluate_b6()
+    nc_per_model = out["numerical_results"]["lens_3b_nc_r_squared_per_model"]
+    for model in ("M1", "M2", "M3", "M4"):
+        v = nc_per_model.get(model)
+        assert v is not None and not np.isnan(v), f"B6 lens-3b {model} nc_R² is NaN"
+        # Anchor 0.39-0.44 → tolerance band [0.35, 0.48]
+        assert 0.35 <= v <= 0.48, (
+            f"B6 lens-3b {model} nc_R² {v:.4f} outside anchor band [0.35, 0.48] "
+            f"(anchor 0.39-0.44)"
+        )
 
 
 # =============================================================================

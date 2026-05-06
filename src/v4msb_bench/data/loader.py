@@ -832,6 +832,75 @@ def load_b4b_best_layer_arrays(
     return out
 
 
+def load_t1a_d_eff_traj(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area = "v4",
+) -> dict[str, np.ndarray]:
+    """Load pre-computed T1-A architectural-ceiling D_eff trajectory.
+
+    **Derived artifact**: pre-computed by ``explorations/records/paper_v4msb/
+    scripts/sprint_v16/t1a_control2_random_feature_Deff.py``. The sprint
+    pipeline fits a per-unit ridge (alpha=100) on TRAIN (9079 NSD images) using
+    4D random Gaussian features (10072, 768, 27, 27) pooled through frozen QA9
+    receptive-field masks, then predicts on TEST (993 images) and computes
+    D_eff (participation ratio of z-scored covariance) per 5 ms bin. The
+    trajectory ``D_eff_test_traj`` (60 bins) is the architectural ceiling
+    that DINOv3 ridge results must clear to count as real signal.
+
+    Recompute requires QA9 RF params + 4D random features (~13 GB fp16) +
+    per-unit ridge fit; reviewer can re-run sprint script via legacy/.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+    area : {"v4", "msb"}, optional
+        Default "v4" (the canonical sprint v1.6 anchor). MSB is shipped only
+        if the dev cache contains ``t1a_d_eff_traj_msb.npz`` (sprint v1.6 did
+        not run MSB; v0.1 ships V4 only and raises FileNotFoundError otherwise).
+
+    Returns
+    -------
+    dict
+        Keys:
+
+        * ``d_eff_test_traj`` (n_bin,) float64 — per-bin D_eff on TEST
+          predictions. Median over the eval window reproduces the sprint
+          anchor 214.91 (V4) bit-identically.
+        * ``d_eff_train_traj`` (n_bin,) float64 — per-bin D_eff on TRAIN
+          predictions (informational; train ceiling is upper-bounded by
+          n_features 10000).
+        * ``bin_centers_ms`` (n_bin,) float64 — 5 ms bin centers post-onset.
+        * ``eval_window_ms`` (2,) float64 — sprint default [60, 200] ms.
+        * ``alpha_ridge`` () float64 — sprint ridge alpha (100.0).
+        * ``rng_seed`` () int64 — sprint RNG seed (42).
+        * ``feature_shape`` (4,) int64 — sprint feature shape (10072, 768, 27, 27).
+        * ``sprint_v16_anchor`` () float64 — 214.91 (V4 D_eff_random_test).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the derived artifact for the requested area is not in the cache.
+    ValueError
+        If the artifact is missing the ``_artifact_kind = "derived"`` tag.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    p = _resolve_file(f"t1a_d_eff_traj_{area}.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        _validate_derived_metadata(d, f"t1a_d_eff_traj_{area}")
+        return {
+            "d_eff_test_traj": np.asarray(d["d_eff_test_traj"], dtype=np.float64),
+            "d_eff_train_traj": np.asarray(d["d_eff_train_traj"], dtype=np.float64),
+            "bin_centers_ms": np.asarray(d["bin_centers_ms"], dtype=np.float64),
+            "eval_window_ms": np.asarray(d["eval_window_ms"], dtype=np.float64),
+            "alpha_ridge": float(d["alpha_ridge"]),
+            "rng_seed": int(d["rng_seed"]),
+            "feature_shape": np.asarray(d["feature_shape"], dtype=np.int64),
+            "sprint_v16_anchor": float(d["sprint_v16_anchor"]),
+        }
+
+
 def load_cluster_membership(
     cache_path: str | os.PathLike[str] | None = None,
     *,
@@ -882,5 +951,6 @@ __all__ = [
     "load_raster",
     "load_b4_crossnobis_rdm",
     "load_b4b_best_layer_arrays",
+    "load_t1a_d_eff_traj",
     "load_cluster_membership",
 ]
