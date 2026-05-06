@@ -1,10 +1,22 @@
 """LEGACY: paper Stage 1 sprint history. Source for derived artifact
-cluster_membership.npz (Stage 1 of 2-stage pipeline). CCG (z>4 ∩ q<0.01)
--> 3-graph + 3-algorithm community detection. Stage 1 dumps
-qa4_day2_results_*.json (intermediate).
-Library: leidenalg (Python). 100-seed Leiden consensus + Infomap +
-Walktrap. ARI cross-validation. Leiden seeds 0-99 -> consensus partition
-(deterministic via averaging).
+cluster_membership.npz (Stage 1 of 2-stage pipeline; see also
+`package_cluster_membership.py` for Stage 2).
+
+Renamed from sprint internal name
+`qa4_within_clusters/scripts/qa4_day2_main.py` for release readability.
+
+Algorithm: CCG (z>4 intersect q<0.01) graph construction -> 3-graph +
+3-algorithm community detection (100-seed Leiden consensus + Infomap +
+Walktrap), with ARI cross-validation across algorithms. Stage 1 dumps
+the full results to `qa4_day2_results_*.json` (intermediate, not shipped).
+
+Pipeline stage: 1 of 2.
+  Stage 1 (this file)                  -> qa4_day2_results_*.json
+  Stage 2 (package_cluster_membership) -> cluster_membership.npz
+
+Library: leidenalg (Python). Leiden seeds 0-99 -> consensus partition
+(deterministic via co-cluster averaging + average-linkage hierarchy).
+
 Contains lab-internal path conventions. Not actively maintained.
 See data/cluster_membership.npz `_source_pipeline` metadata for provenance.
 """

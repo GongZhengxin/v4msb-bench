@@ -1,7 +1,16 @@
 """LEGACY: paper Stage 1 sprint history. Source for derived artifact
-t1a_d_eff_traj_v4.npz. RF-pool random Gaussian features + per-unit ridge
-alpha=100 + train/test split -> D_eff trajectory ceiling = 215.
-Library: sklearn Ridge. RNG_SEED=42, deterministic.
+t1a_d_eff_traj_v4.npz.
+
+Renamed from sprint internal name
+`scripts/sprint_v16/t1a_control2_random_feature_Deff.py` for release readability.
+
+Algorithm: per-unit ridge (alpha=100) on RF-pool random Gaussian features
+(seed=42), train/test split. Outputs the per-bin D_eff trajectory of test
+predictions; the median over the eval window is the architectural ceiling
+(D_eff_random_test ~= 215, the v4msb T1-A control-2 anchor).
+
+Library: sklearn Ridge. Deterministic.
+
 Contains lab-internal path conventions. Not actively maintained.
 See data/t1a_d_eff_traj_v4.npz `_source_pipeline` metadata for provenance.
 """

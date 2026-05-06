@@ -24,12 +24,12 @@ For NeurIPS double-blind review, anonymous mirror at: `[ANONYMIZED-4OPEN-OR-HF-A
 (Sizes filled in at Stage 5 release prep.)
 
 **cluster_membership.npz** reproducibility: requires 2-stage pipeline.
-Stage 1 (`legacy/sprints/qa4_within_clusters/qa4_day2_main.py`) generates
-`qa4_day2_results_*.json` (intermediate, ~tens of MB, NOT shipped -- lab-internal
-storage). Stage 2 (`extract_cluster_deliverables.py`) repackages results.json
-into the shipped npz. Library: `leidenalg` (Python pip install). 100-seed
-Leiden consensus + Infomap + Walktrap, ARI cross-validation. Deterministic
-via averaging (no per-run seed effect).
+Stage 1 (`legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py`)
+generates `qa4_day2_results_*.json` (intermediate, ~tens of MB, NOT shipped --
+lab-internal storage). Stage 2 (`package_cluster_membership.py`) repackages
+results.json into the shipped npz. Library: `leidenalg` (Python pip install).
+100-seed Leiden consensus + Infomap + Walktrap, ARI cross-validation.
+Deterministic via averaging (no per-run seed effect).
 
 ## License
 

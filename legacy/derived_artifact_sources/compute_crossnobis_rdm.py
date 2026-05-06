@@ -1,8 +1,17 @@
 """LEGACY: paper Stage 1 sprint history. Source for derived artifact
-b4_crossnobis_rdm.npz. 5ms x 38-bin per-image-pair crossnobis-Mahalanobis
-with LedoitWolf-shrunk Sigma_hat.
+b4_crossnobis_rdm.npz.
+
+Renamed from sprint internal name
+`scripts/sprint_v18_2/recompute_neural_rdm_5ms_38bin.py` for release readability.
+
+Algorithm: per-image-pair crossnobis-Mahalanobis distances on the 5ms x
+38-bin neural PSTH grid, with LedoitWolf-shrunk noise covariance Sigma_hat
+estimated per bin. Produces the (n_image, n_image, n_bin) RDM that B4
+crossnobis loads via load_b4_crossnobis_rdm.
+
 Library: scikit-learn LedoitWolf + numpy einsum. Deterministic on full
-data; per-pair sub-sampling RNG_SEED=2026.
+data; per-pair sub-sampling uses RNG_SEED=2026.
+
 Contains lab-internal path conventions. Not actively maintained.
 See data/b4_crossnobis_rdm.npz `_source_pipeline` metadata for provenance.
 """

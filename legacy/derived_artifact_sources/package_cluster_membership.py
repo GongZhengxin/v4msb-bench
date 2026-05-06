@@ -1,7 +1,22 @@
 """LEGACY: paper Stage 1 sprint history. Source for derived artifact
-cluster_membership.npz (Stage 2 repackager). Reads qa4_day2_results_*.json
--> repackages into cluster_membership.npz with derived metadata.
+cluster_membership.npz (Stage 2 repackager; see also
+`compute_leiden_consensus_clusters.py` for Stage 1).
+
+Renamed from sprint internal name
+`qa4_within_clusters/scripts/extract_cluster_deliverables.py` for release
+readability.
+
+Algorithm: reads qa4_day2_results_*.json (Stage 1 output) and repackages
+the per-(graph, area, algorithm) cluster assignments into
+cluster_membership.npz with the derived-artifact metadata block (so
+v4msb_bench loaders accept it).
+
+Pipeline stage: 2 of 2.
+  Stage 1 (compute_leiden_consensus_clusters) -> qa4_day2_results_*.json
+  Stage 2 (this file)                          -> cluster_membership.npz
+
 Library: numpy stdlib. Deterministic (no random).
+
 Contains lab-internal path conventions. Not actively maintained.
 See data/cluster_membership.npz `_source_pipeline` metadata for provenance.
 """

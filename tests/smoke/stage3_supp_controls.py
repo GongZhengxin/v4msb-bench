@@ -62,7 +62,8 @@ def step_3_t1a_random_feature():
     """T1-A architectural ceiling D_eff — loads sprint v1.6 derived artifact.
 
     Stage 3 v0.1: ships ``t1a_d_eff_traj_v4.npz`` (pre-computed by
-    sprint_v16/t1a_control2_random_feature_Deff.py). The axis just loads the
+    legacy/derived_artifact_sources/compute_random_feature_d_eff_ceiling.py).
+    The axis just loads the
     60-bin trajectory and reports the median over the eval window, which
     reproduces the 214.91 anchor bit-identically.
     """

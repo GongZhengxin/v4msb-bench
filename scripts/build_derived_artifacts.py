@@ -34,7 +34,7 @@ def build_b4_crossnobis_rdm(target: Path, source_npz: Path) -> None:
     """B4 crossnobis RDM (per area, n_bin × n_pair).
 
     Source: ``rdm_t_5ms_38bin_447v4_428msb.npz`` produced by
-    sprint_v18_2/recompute_neural_rdm_5ms_38bin.py.
+    legacy/derived_artifact_sources/compute_crossnobis_rdm.py.
     """
     print("\n=== Derived artifact 1/3: b4_crossnobis_rdm.npz ===")
     src = np.load(source_npz)
@@ -51,9 +51,9 @@ def build_b4_crossnobis_rdm(target: Path, source_npz: Path) -> None:
     print(f"  V4 triu shape: {rdm_v4_triu.shape}, MSB triu shape: {rdm_msb_triu.shape}, n_image={n_img}")
     metadata = {
         "_artifact_kind": np.array("derived"),
-        "_source_pipeline": np.array("legacy/scripts/sprint_v18_2/recompute_neural_rdm_5ms_38bin.py"),
+        "_source_pipeline": np.array("legacy/derived_artifact_sources/compute_crossnobis_rdm.py"),
         "_compute_command": np.array(
-            "uv run python legacy/scripts/sprint_v18_2/recompute_neural_rdm_5ms_38bin.py"
+            "uv run python legacy/derived_artifact_sources/compute_crossnobis_rdm.py"
         ),
         "_raw_inputs_required": np.array(["raster_5ms_v4.npz", "raster_5ms_msb.npz"]),
         "_caveat": np.array(
@@ -127,18 +127,18 @@ def build_cluster_membership(target: Path, source_npz: Path) -> None:
         "seed_range": "0-99",
         "graph_construction": "CCG_z>4_q<0.01",
         "consensus": "100-seed_coclust_avg_linkage",
-        "stage_1_script": "qa4_day2_main.py",
-        "stage_2_script": "extract_cluster_deliverables.py",
+        "stage_1_script": "compute_leiden_consensus_clusters.py",
+        "stage_2_script": "package_cluster_membership.py",
     }
     metadata = {
         "_artifact_kind": np.array("derived"),
         "_source_pipeline": np.array(
-            "legacy/sprints/qa4_within_clusters/qa4_day2_main.py + "
-            "extract_cluster_deliverables.py"
+            "legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py + "
+            "package_cluster_membership.py"
         ),
         "_compute_command": np.array(
-            "uv run python legacy/sprints/qa4_within_clusters/qa4_day2_main.py "
-            "&& uv run python legacy/sprints/qa4_within_clusters/extract_cluster_deliverables.py"
+            "uv run python legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py "
+            "&& uv run python legacy/derived_artifact_sources/package_cluster_membership.py"
         ),
         "_raw_inputs_required": np.array(["psth_5ms.npz", "noise_ceiling_5ms.npz"]),
         "_caveat": np.array(

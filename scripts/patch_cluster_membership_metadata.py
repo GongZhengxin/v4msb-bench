@@ -4,8 +4,8 @@ Stage 5 (Branch C) addition: the original Stage 3 build embedded the basic
 metadata block (``_artifact_kind``, ``_source_pipeline``, ``_raw_inputs_required``,
 ``_caveat``). For full reproducibility audit (transparency-mode tarball with
 ``legacy/`` included) we also embed the exact compute args used by the Stage 1
-sprint pipeline (``legacy/sprints/qa4_within_clusters/qa4_day2_main.py`` ->
-``extract_cluster_deliverables.py``) — library, n_seeds, graph construction,
+sprint pipeline (``legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py``
+-> ``package_cluster_membership.py``) -- library, n_seeds, graph construction,
 consensus method, etc.
 
 The new field is stored as ``np.array(json.dumps(compute_args))`` (numpy 0-d
@@ -37,8 +37,8 @@ COMPUTE_ARGS: dict[str, object] = {
     "seed_range": "0-99",
     "graph_construction": "CCG_z>4_q<0.01",
     "consensus": "100-seed_coclust_avg_linkage",
-    "stage_1_script": "qa4_day2_main.py",
-    "stage_2_script": "extract_cluster_deliverables.py",
+    "stage_1_script": "compute_leiden_consensus_clusters.py",
+    "stage_2_script": "package_cluster_membership.py",
 }
 
 

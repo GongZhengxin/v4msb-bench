@@ -12,9 +12,11 @@ Re-running the full source pipeline requires:
     * 4D random Gaussian features (10072 images x 768 ch x 27 x 27, fp16, ~13 GB).
     * Per-unit ridge fit + predict on 60 bins (~10-15 min on CPU).
 
-Source: ``explorations/records/paper_v4msb/scripts/sprint_v16/
-t1a_control2_random_feature_Deff.py``. This script does NOT re-run that
-pipeline; it ships the already-computed ``D_eff_test_traj`` (60-bin trajectory)
+Source: ``legacy/derived_artifact_sources/compute_random_feature_d_eff_ceiling.py``
+(renamed from sprint internal name
+``explorations/records/paper_v4msb/scripts/sprint_v16/t1a_control2_random_feature_Deff.py``).
+This script does NOT re-run that pipeline; it ships the already-computed
+``D_eff_test_traj`` (60-bin trajectory)
 plus the bin centers, allowing the T1-A loader to reproduce the
 214.91 anchor exactly via ``np.median(D_eff_test_traj[eval_window_mask])``.
 
@@ -81,8 +83,8 @@ def _build_one_area(
         raise FileNotFoundError(
             f"T1-A {area.upper()} source npz missing: {source_npz}\n"
             "Re-run the sprint pipeline if you need to regenerate from scratch:\n"
-            f"    uv run python {{repo_root}}/explorations/records/paper_v4msb/"
-            "scripts/sprint_v16/t1a_control2_random_feature_Deff.py"
+            f"    uv run python legacy/derived_artifact_sources/"
+            "compute_random_feature_d_eff_ceiling.py"
         )
     src = np.load(source_npz)
     print(f"  source keys: {list(src.files)}")
@@ -126,8 +128,7 @@ def _build_one_area(
     metadata = {
         "_artifact_kind": np.array("derived"),
         "_source_pipeline": np.array(
-            "explorations/records/paper_v4msb/scripts/sprint_v16/"
-            "t1a_control2_random_feature_Deff.py"
+            "legacy/derived_artifact_sources/compute_random_feature_d_eff_ceiling.py"
         ),
         "_compute_command": np.array(
             f"uv run python scripts/build_t1a_artifact.py --area {area}"

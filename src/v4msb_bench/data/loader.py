@@ -781,8 +781,8 @@ def load_b4_crossnobis_rdm(
     """Load pre-computed B4 crossnobis-Mahalanobis RDM (38-bin).
 
     **Derived artifact**: pre-computed by
-    ``legacy/scripts/sprint_v18_2/recompute_neural_rdm_5ms_38bin.py`` from
-    the raster (LedoitWolf-shrunk Σ̂; 2-fold image-wise split). Recompute
+    ``legacy/derived_artifact_sources/compute_crossnobis_rdm.py`` from the
+    raster (LedoitWolf-shrunk Sigma_hat; 2-fold image-wise split). Recompute
     requires raster + shrinkage estimator pipeline.
 
     Returns
@@ -850,8 +850,11 @@ def load_t1a_d_eff_traj(
 ) -> dict[str, np.ndarray]:
     """Load pre-computed T1-A architectural-ceiling D_eff trajectory.
 
-    **Derived artifact**: pre-computed by ``explorations/records/paper_v4msb/
-    scripts/sprint_v16/t1a_control2_random_feature_Deff.py``. The sprint
+    **Derived artifact**: pre-computed by
+    ``legacy/derived_artifact_sources/compute_random_feature_d_eff_ceiling.py``
+    (renamed from sprint internal name
+    ``explorations/records/paper_v4msb/scripts/sprint_v16/t1a_control2_random_feature_Deff.py``).
+    The sprint
     pipeline fits a per-unit ridge (alpha=100) on TRAIN (9079 NSD images) using
     4D random Gaussian features (10072, 768, 27, 27) pooled through frozen QA9
     receptive-field masks, then predicts on TEST (993 images) and computes
