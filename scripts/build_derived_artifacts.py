@@ -121,17 +121,31 @@ def build_cluster_membership(target: Path, source_npz: Path) -> None:
     src = np.load(source_npz, allow_pickle=True)
     print(f"  source keys: {list(src.files)[:10]}")
     arrays = {k: src[k] for k in src.files}
+    compute_args = {
+        "library": "leidenalg",
+        "n_seeds": 100,
+        "seed_range": "0-99",
+        "graph_construction": "CCG_z>4_q<0.01",
+        "consensus": "100-seed_coclust_avg_linkage",
+        "stage_1_script": "qa4_day2_main.py",
+        "stage_2_script": "extract_cluster_deliverables.py",
+    }
     metadata = {
         "_artifact_kind": np.array("derived"),
-        "_source_pipeline": np.array("legacy/scripts/qa4_within_clusters/run_clustering.py"),
+        "_source_pipeline": np.array(
+            "legacy/sprints/qa4_within_clusters/qa4_day2_main.py + "
+            "extract_cluster_deliverables.py"
+        ),
         "_compute_command": np.array(
-            "uv run python legacy/scripts/qa4_within_clusters/run_clustering.py"
+            "uv run python legacy/sprints/qa4_within_clusters/qa4_day2_main.py "
+            "&& uv run python legacy/sprints/qa4_within_clusters/extract_cluster_deliverables.py"
         ),
         "_raw_inputs_required": np.array(["psth_5ms.npz", "noise_ceiling_5ms.npz"]),
         "_caveat": np.array(
             "Pre-computed cluster membership (Leiden/Infomap/Walktrap on 4 graph variants). "
             "Recompute requires within-area community detection pipeline."
         ),
+        "_compute_args": np.array(json.dumps(compute_args)),
     }
     _save_with_metadata(target / "cluster_membership.npz", **arrays, **metadata)
 

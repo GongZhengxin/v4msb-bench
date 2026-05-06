@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "v4msb-bench"
-version = "0.1.0.dev0"
+version = "0.1.0rc1"
 description = "V4+MSB Neuropixels benchmark for evaluating dynamic-population structure in deep vision encoders"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -70,6 +70,7 @@ v4msb-bench-quick = "v4msb_bench.cli.quick_verify:main"
 v4msb-bench-reproduce-main = "v4msb_bench.cli.reproduce_main:main"
 v4msb-bench-reproduce-supp = "v4msb_bench.cli.reproduce_supp:main"
 v4msb-bench-prepare-snapshot = "v4msb_bench.cli.prepare_snapshot:main"
+v4msb-bench-download = "v4msb_bench.data.download:main"
 
 # [project.urls] intentionally omitted for anonymous NeurIPS 2026 review.
 # Restored at camera-ready (see .github/ANONYMOUS_PREP.md).

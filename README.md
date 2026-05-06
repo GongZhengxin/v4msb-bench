@@ -34,6 +34,20 @@ v4msb-bench-quick    # ~5 min smoke verify
 > interpreter via PATH, silently installing into a different environment.
 > `python -m pip` always uses the active Python's pip.
 
+### Downloading the data
+
+The full benchmark cache (~1.7 GB) is hosted on HuggingFace at
+https://huggingface.co/datasets/Xiaohong07/v4msb-neuropixels-benchmark.
+
+```bash
+v4msb-bench-download --target ~/.v4msb_bench/cache/
+export V4MSB_BENCH_CACHE=~/.v4msb_bench/cache/
+```
+
+`v4msb-bench-download` invokes `huggingface_hub.snapshot_download` and
+verifies sha256 checksums against `data/checksums.txt` after fetch.
+Pass `--no-verify` to skip the post-download checksum check.
+
 ## CLI tools
 
 | Command | Wall-clock | What it does |
@@ -95,6 +109,24 @@ configs/            # YAML configs per axis
 scripts/            # build_*_artifact.py helpers
 ```
 
+### Windows note (long-path support)
+
+Installing the `notebooks` or `dev` extras on Windows can fail with
+`ERROR: Could not install packages due to an OSError: [Errno 2] No such
+file or directory` -- this is the 260-character path limit hitting
+`jupyterlab-widgets` deeply-nested extension files. Two paths:
+
+1. Enable Long Path Support: as Administrator, run
+   `reg add "HKLM\SYSTEM\CurrentControlSet\Control\FileSystem"
+    /v LongPathsEnabled /t REG_DWORD /d 1`
+   then reboot.
+2. Use `uv` instead of stdlib pip: `uv pip install -e ".[notebooks]"` --
+   uv handles long paths more gracefully on Windows.
+
+The minimal `[test]` extra always installs cleanly. Reviewers running
+`v4msb-bench-quick` only need `[test]` (matplotlib is auto-installed
+via `[notebooks]` if you want to run the Jupyter tutorials).
+
 ## Tests
 
 ```bash
@@ -118,6 +150,13 @@ pytest and hit `_tkinter.TclError: Can't find a usable init.tcl`
 - `notebooks/01_quickstart.ipynb` -- recommended starting point for users.
 - Per-axis evaluator docstrings -- see
   `src/v4msb_bench/evaluation/{main_axes,supp_axes,controls}/*.py`.
+
+### Anonymous review
+
+This release candidate (`0.1.0rc1`) is the NeurIPS 2026 double-blind
+review version. Author / institution / repository URL fields are
+intentionally placeholdered; see `.github/ANONYMOUS_PREP.md` for the
+full anonymity workflow and post-acceptance de-anonymization checklist.
 
 ## License
 

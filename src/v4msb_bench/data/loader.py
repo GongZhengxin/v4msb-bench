@@ -746,7 +746,18 @@ def _validate_derived_metadata(
     payload: dict[str, np.ndarray] | "np.lib.npyio.NpzFile",
     artifact_name: str,
 ) -> None:
-    """Validate that a derived artifact npz carries the required metadata."""
+    """Validate that a derived artifact npz carries the required metadata.
+
+    Required fields (must be present + ``_artifact_kind == "derived"``):
+        ``_artifact_kind``, ``_source_pipeline``, ``_raw_inputs_required``, ``_caveat``.
+
+    Optional fields (loader is tolerant — older artifacts that lack them still
+    validate):
+        ``_compute_command`` — shell line to regenerate from raw inputs.
+        ``_compute_args`` — JSON-encoded dict (numpy 0-d str array) of the
+        Stage 1 sprint pipeline knobs (e.g. library, n_seeds, graph
+        construction). Added in Stage 5 transparency-mode prep.
+    """
     required = {"_artifact_kind", "_source_pipeline", "_raw_inputs_required", "_caveat"}
     missing = required - set(payload.files if hasattr(payload, "files") else payload.keys())
     if missing:

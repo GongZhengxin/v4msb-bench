@@ -23,6 +23,14 @@ For NeurIPS double-blind review, anonymous mirror at: `[ANONYMIZED-4OPEN-OR-HF-A
 
 (Sizes filled in at Stage 5 release prep.)
 
+**cluster_membership.npz** reproducibility: requires 2-stage pipeline.
+Stage 1 (`legacy/sprints/qa4_within_clusters/qa4_day2_main.py`) generates
+`qa4_day2_results_*.json` (intermediate, ~tens of MB, NOT shipped -- lab-internal
+storage). Stage 2 (`extract_cluster_deliverables.py`) repackages results.json
+into the shipped npz. Library: `leidenalg` (Python pip install). 100-seed
+Leiden consensus + Infomap + Walktrap, ARI cross-validation. Deterministic
+via averaging (no per-run seed effect).
+
 ## License
 
 Code: MIT (see top-level `LICENSE`).
@@ -128,3 +136,28 @@ uv run jupyter notebook notebooks/03_compare_models.ipynb       # ~7 min, manual
 Notebook 03 (`compare_models`) sweeps all 5 main + 3 supp axes across 4
 models x 2 areas; manual cell-by-cell execution is recommended over
 `nbconvert --execute` because intermediate plots benefit from inspection.
+
+## Downloading the cache from HuggingFace
+
+The full benchmark cache is hosted on HuggingFace at
+`Xiaohong07/v4msb-neuropixels-benchmark` (anonymous-author dataset repo).
+
+CLI:
+
+```bash
+v4msb-bench-download --target ~/.v4msb_bench/cache/
+```
+
+Python:
+
+```python
+from v4msb_bench.data.download import download_cache
+
+cache_path = download_cache(target="~/.v4msb_bench/cache/")
+```
+
+SHA-256 checksum verification (against `data/checksums.txt`) is on by
+default. Pass `--no-verify` (CLI) or `verify_checksums=False` (Python) to
+skip — useful only when re-using a partially-downloaded cache. Mismatches
+raise `ValueError` and abort the call.
+

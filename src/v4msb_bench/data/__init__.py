@@ -1,5 +1,6 @@
 """Data loading layer for V4+MSB benchmark."""
 
+from v4msb_bench.data.download import REPO_ID, download_cache
 from v4msb_bench.data.loader import (
     AREAS,
     DEFAULT_BIN_CENTERS_MS,
@@ -29,7 +30,9 @@ __all__ = [
     "N_BIN",
     "N_IMAGE",
     "N_TEST_IMAGE",
+    "REPO_ID",
     "UNIT_COUNT",
+    "download_cache",
     "load_psth",
     "load_reliability_mask",
     "load_test_split",

@@ -34,6 +34,12 @@ EXCLUDE_DIR_NAMES: frozenset[str] = frozenset({
     ".ruff_cache",
 })
 
+# Top-level dir excluded by default but selectable via --include-legacy.
+# Contains the 4 original Stage 1 sprint scripts that produced the 3 derived
+# artifacts (t1a, b4 crossnobis, cluster_membership). Excluded for the lean
+# release tarball; included for transparency mode (ICLR/NeurIPS audit submission).
+LEGACY_DIR_NAME: str = "legacy"
+
 EXCLUDE_SUFFIXES: tuple[str, ...] = (
     ".egg-info",
 )
@@ -49,21 +55,28 @@ DERIVED_ARTIFACTS: tuple[str, ...] = (
 )
 
 
-def _should_exclude(path: Path, repo_root: Path) -> bool:
+def _should_exclude(
+    path: Path,
+    repo_root: Path,
+    exclude_dirs: frozenset[str] = EXCLUDE_DIR_NAMES,
+) -> bool:
     """Return True if any segment of ``path`` (relative to repo_root) is excluded."""
     try:
         rel = path.resolve().relative_to(repo_root.resolve())
     except ValueError:
         return False
     parts = rel.parts
-    if any(p in EXCLUDE_DIR_NAMES for p in parts):
+    if any(p in exclude_dirs for p in parts):
         return True
     if any(p.endswith(s) for s in EXCLUDE_SUFFIXES for p in parts):
         return True
     return False
 
 
-def _walk_repo(repo_root: Path) -> Iterable[Path]:
+def _walk_repo(
+    repo_root: Path,
+    exclude_dirs: frozenset[str] = EXCLUDE_DIR_NAMES,
+) -> Iterable[Path]:
     """Yield every file under ``repo_root`` honoring the exclusion set."""
     for dirpath, dirnames, filenames in os.walk(repo_root):
         d = Path(dirpath)
@@ -71,12 +84,12 @@ def _walk_repo(repo_root: Path) -> Iterable[Path]:
         dirnames[:] = [
             name
             for name in dirnames
-            if name not in EXCLUDE_DIR_NAMES
+            if name not in exclude_dirs
             and not any(name.endswith(s) for s in EXCLUDE_SUFFIXES)
         ]
         for name in filenames:
             p = d / name
-            if _should_exclude(p, repo_root):
+            if _should_exclude(p, repo_root, exclude_dirs=exclude_dirs):
                 continue
             yield p
 
@@ -167,11 +180,29 @@ def main(argv: list[str] | None = None) -> int:
         help="Explicit cache root for --include-cache (defaults to V4MSB_BENCH_CACHE).",
     )
     parser.add_argument(
+        "--include-legacy",
+        dest="include_legacy",
+        action="store_true",
+        default=False,
+        help=(
+            "Include legacy/ (4 original Stage 1 sprint scripts) in the tarball. "
+            "Default: excluded (lean release). Use this flag to ship the transparency-"
+            "mode tarball intended for ICLR/NeurIPS supplementary or audit submissions."
+        ),
+    )
+    parser.add_argument(
         "--dry",
         action="store_true",
         help="List the file plan + verify derived metadata, but do not write the tarball.",
     )
     args = parser.parse_args(argv)
+
+    # Build the effective exclude set. legacy/ is excluded by default unless
+    # --include-legacy is passed.
+    if args.include_legacy:
+        exclude_dirs = EXCLUDE_DIR_NAMES
+    else:
+        exclude_dirs = EXCLUDE_DIR_NAMES | {LEGACY_DIR_NAME}
 
     repo_root = Path(__file__).resolve().parents[3]  # src/v4msb_bench/cli/.. = repo root
     if not (repo_root / "pyproject.toml").exists():
@@ -180,12 +211,26 @@ def main(argv: list[str] | None = None) -> int:
         repo_root = Path.cwd()
 
     print(f"v4msb-bench-prepare-snapshot · repo_root = {repo_root}")
-    print(f"  output = {args.output}  include_cache={args.include_cache}  dry={args.dry}")
+    print(
+        f"  output = {args.output}  include_cache={args.include_cache}"
+        f"  include_legacy={args.include_legacy}  dry={args.dry}"
+    )
 
     # ---- Walk repo --------------------------------------------------------------
-    repo_files = sorted(_walk_repo(repo_root))
+    repo_files = sorted(_walk_repo(repo_root, exclude_dirs=exclude_dirs))
     repo_total_bytes = sum(p.stat().st_size for p in repo_files)
     print(f"  repo files: {len(repo_files)}  ({_human_size(repo_total_bytes)})")
+    legacy_root = repo_root / LEGACY_DIR_NAME
+    if args.include_legacy:
+        if legacy_root.is_dir():
+            print(f"  legacy/ - INCLUDED (transparency mode)")
+        else:
+            print(f"  legacy/ - --include-legacy passed but {legacy_root} not present")
+    else:
+        print(
+            "  legacy/ - 4 sprint scripts excluded "
+            "(use --include-legacy for transparency mode)"
+        )
 
     # ---- Cache (optional) -------------------------------------------------------
     cache_files: list[Path] = []

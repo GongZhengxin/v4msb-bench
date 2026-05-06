@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Lint (ruff check + format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          uv venv .venv
+          source .venv/bin/activate
+          uv pip install -e ".[test]" ruff
+      - name: Ruff check
+        run: |
+          source .venv/bin/activate
+          ruff check src/ tests/
+      - name: Ruff format check
+        run: |
+          source .venv/bin/activate
+          ruff format --check src/ tests/
+
+  tests:
+    name: Tests (${{ matrix.os }}, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v3
+      - name: Install
+        run: |
+          uv venv .venv
+          source .venv/bin/activate
+          uv pip install -e ".[test]" matplotlib
+      - name: Test
+        run: |
+          source .venv/bin/activate
+          python -m pytest tests/ --tb=line --no-header
+
+  smoke:
+    name: Smoke (skipped on CI; cache-only locally)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Note
+        run: |
+          echo "Smoke harnesses (stage1-4) require V4MSB_BENCH_CACHE."
+          echo "Not available in CI; run locally per docs/RELEASE_CHECKLIST.md."
+          echo "Tests job (above) is the CI gate."
