@@ -38,6 +38,16 @@ def small_subset_files_present() -> bool:
 
 
 @pytest.fixture(scope="session")
+def small_subset_predictions_present() -> bool:
+    """Whether the Stage 2 small_subset/predictions_subset/ + b2_floor_subset are present."""
+    pred_dir = SMALL_SUBSET_DIR / "predictions_subset"
+    if not pred_dir.is_dir():
+        return False
+    pred_files = [pred_dir / f"{m}_{a}.npz" for m in ("m1", "m2", "m3", "m4") for a in ("v4", "msb")]
+    return all(p.exists() for p in pred_files) and (SMALL_SUBSET_DIR / "b2_floor_subset.npz").exists()
+
+
+@pytest.fixture(scope="session")
 def small_subset_cache(tmp_path_factory, small_subset_files_present) -> Path:
     """Materialize a v4msb_bench-canonical cache directory from small_subset/.
 
@@ -121,6 +131,23 @@ def small_subset_cache(tmp_path_factory, small_subset_files_present) -> Path:
         "fob_stim_index": raw.get("fob_stim_index", []),
     }
     (target / "test_split.json").write_text(json.dumps(canonical))
+
+    # Stage 2: b2_floor + model predictions (only if subset has them).
+    b2_path = SMALL_SUBSET_DIR / "b2_floor_subset.npz"
+    if b2_path.exists():
+        b2 = np.load(b2_path)
+        np.savez_compressed(
+            target / "b2_floor.npz",
+            d_floor_v4=b2["d_floor_v4"],
+            d_floor_msb=b2["d_floor_msb"],
+        )
+
+    pred_dir_src = SMALL_SUBSET_DIR / "predictions_subset"
+    if pred_dir_src.is_dir():
+        pred_dir_dst = target / "model_predictions"
+        pred_dir_dst.mkdir(parents=True, exist_ok=True)
+        for src in pred_dir_src.glob("*.npz"):
+            shutil.copy2(src, pred_dir_dst / src.name)
 
     return target
 

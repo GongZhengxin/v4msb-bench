@@ -36,7 +36,15 @@ def main() -> int:
 
     # Lazy import: this script is invoked outside pytest so we want a clear
     # ImportError if the package isn't installed.
-    from v4msb_bench.data import load_noise_ceiling, load_psth, load_reliability_mask, load_test_split
+    from v4msb_bench.data import (
+        MODELS,
+        load_b2_floor,
+        load_model_predictions,
+        load_noise_ceiling,
+        load_psth,
+        load_reliability_mask,
+        load_test_split,
+    )
 
     out = args.output.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -133,6 +141,50 @@ def main() -> int:
         bin_centers_ms=psth_v4["time_bin"].values.astype(np.float64),
         n_split=np.int64(nc_a_v4.attrs.get("n_split", 20)),
     )
+
+    # ---- B2 floor subset ----
+    try:
+        b2_v4 = load_b2_floor(area="v4")
+        b2_msb = load_b2_floor(area="msb")
+        np.savez_compressed(
+            out / "b2_floor_subset.npz",
+            d_floor_v4=b2_v4.values[top_v4_pos].astype(np.float64),
+            d_floor_msb=b2_msb.values[top_msb_pos].astype(np.float64),
+        )
+    except FileNotFoundError as e:
+        print(f"  WARNING: b2_floor not in cache; small subset skipped (Stage 2+ required). {e}")
+
+    # ---- Predictions subset (one .npz per (model, area)) ----
+    pred_dir = out / "predictions_subset"
+    pred_dir.mkdir(parents=True, exist_ok=True)
+    for model_id in MODELS:
+        for area_, top_pos, n_image_in_subset in (
+            ("v4", top_v4_pos, args.n_image),
+            ("msb", top_msb_pos, args.n_image),
+        ):
+            try:
+                pred = load_model_predictions(model=model_id, area=area_)
+            except FileNotFoundError:
+                print(f"  WARNING: predictions for {model_id}/{area_} missing — subset skipped.")
+                continue
+            y = pred["y_test"]
+            yp = pred["yp_test"]
+            test_imgs = y["image"].values
+            img_mask = np.isin(test_imgs, sampled_image_ids)
+            assert int(img_mask.sum()) == n_image_in_subset, (
+                f"image mask: {model_id}/{area_} got {img_mask.sum()} != {n_image_in_subset}"
+            )
+            y_sub = y.values[img_mask][:, :, top_pos].astype(np.float32)
+            yp_sub = yp.values[img_mask][:, :, top_pos].astype(np.float32)
+            np.savez_compressed(
+                pred_dir / f"{model_id.lower()}_{area_}.npz",
+                y_test=y_sub,
+                yp_test=yp_sub,
+                test_stim=sampled_image_ids.astype(np.int64),
+                bin_centers_ms=psth_v4["time_bin"].values.astype(np.float64),
+                model_id=str(model_id),
+                area=str(area_),
+            )
 
     test_split_subset = {
         "train_image_ids": [],  # not meaningful in subset; reviewer uses sampled_image_ids only

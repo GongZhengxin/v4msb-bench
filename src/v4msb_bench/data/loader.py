@@ -543,14 +543,159 @@ def load_noise_ceiling(
     )
 
 
+# ---------------------------------------------------------------------------
+# load_model_predictions
+# ---------------------------------------------------------------------------
+
+Model = Literal["M1", "M2", "M3", "M4"]
+MODELS: tuple[str, ...] = ("M1", "M2", "M3", "M4")
+
+
+def load_model_predictions(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    model: Model,
+    area: Area,
+) -> dict[str, xr.DataArray]:
+    """Load frozen baseline-model predictions on the 993 test images.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+    model : {"M1", "M2", "M3", "M4"}
+    area : {"v4", "msb"}
+
+    Returns
+    -------
+    dict
+        Keys:
+
+        * ``y_test`` — :class:`xarray.DataArray` shape (image, time_bin, unit)
+          float32 — ground-truth PSTH at the 993 test images.
+        * ``yp_test`` — :class:`xarray.DataArray` same shape — model
+          predictions on those same images.
+
+        Both arrays use the same ``image`` coord (sorted test stim_index) and
+        ``time_bin`` coord (5 ms bin centers).
+    """
+    if model not in MODELS:
+        raise ValueError(f"Unknown model {model!r}; expected one of {MODELS}.")
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+
+    rel_path = f"model_predictions/{model.lower()}_{area}.npz"
+    p = _resolve_file(rel_path, cache_path=cache_path)
+    with np.load(p) as d:
+        y_test = np.asarray(d["y_test"], dtype=np.float32)
+        yp_test = np.asarray(d["yp_test"], dtype=np.float32)
+        test_stim = np.asarray(d["test_stim"], dtype=np.int64)
+        bin_centers_ms = np.asarray(d["bin_centers_ms"], dtype=np.float64)
+
+    expected_n = UNIT_COUNT[area]
+    expected_shape = (N_TEST_IMAGE, N_BIN, expected_n)
+    if y_test.shape != expected_shape:
+        raise ValueError(
+            f"y_test shape {y_test.shape} != expected {expected_shape} "
+            f"for model={model} area={area}."
+        )
+    if yp_test.shape != expected_shape:
+        raise ValueError(
+            f"yp_test shape {yp_test.shape} != expected {expected_shape} "
+            f"for model={model} area={area}."
+        )
+
+    common_coords = {
+        "image": test_stim,
+        "time_bin": bin_centers_ms,
+        "unit": np.arange(1, expected_n + 1, dtype=np.int64),
+    }
+    common_dims = ("image", "time_bin", "unit")
+    common_attrs = {"model": model, "area": area, "n_unit": expected_n}
+
+    return {
+        "y_test": xr.DataArray(
+            y_test,
+            dims=common_dims,
+            coords=common_coords,
+            attrs={**common_attrs, "kind": "ground_truth_psth"},
+            name=f"y_test_{model}_{area}",
+        ),
+        "yp_test": xr.DataArray(
+            yp_test,
+            dims=common_dims,
+            coords=common_coords,
+            attrs={**common_attrs, "kind": "model_prediction"},
+            name=f"yp_test_{model}_{area}",
+        ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# load_b2_floor (B2 within-phase split-half drift floor, pre-computed)
+# ---------------------------------------------------------------------------
+
+
+def load_b2_floor(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+) -> xr.DataArray:
+    """Pre-computed B2 within-phase split-half drift floor per unit.
+
+    Computing the floor from scratch requires raster data (per-trial spike
+    counts) and 50 split-half permutations. The shipped benchmark distributes
+    the floor as a derived per-unit array so users without raster access can
+    still run B2 evaluation.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+    area : {"v4", "msb"}
+
+    Returns
+    -------
+    xarray.DataArray
+        1-D, dimension ``unit``, length 447 (V4) or 428 (MSB). Values are
+        within-phase Jaccard distance floors averaged over 50 split-half
+        permutations and over early (60-110 ms) + late (150-200 ms) windows.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+
+    p = _resolve_file("b2_floor.npz", cache_path=cache_path)
+    with np.load(p) as d:
+        floor = np.asarray(d[f"d_floor_{area}"], dtype=np.float64)
+
+    expected_n = UNIT_COUNT[area]
+    if floor.shape != (expected_n,):
+        raise ValueError(
+            f"b2_floor shape {floor.shape} != ({expected_n},) for area={area}."
+        )
+    return xr.DataArray(
+        floor,
+        dims=("unit",),
+        coords={"unit": np.arange(1, expected_n + 1, dtype=np.int64)},
+        attrs={
+            "area": area,
+            "description": (
+                "Within-phase split-half drift floor (Jaccard distance), "
+                "averaged over 50 permutations and over early/late windows."
+            ),
+        },
+        name=f"b2_floor_{area}",
+    )
+
+
 __all__ = [
     "AREAS",
     "DEFAULT_BIN_CENTERS_MS",
+    "MODELS",
     "N_BIN",
     "N_IMAGE",
     "N_TEST_IMAGE",
     "UNIT_COUNT",
     "Area",
+    "Model",
     "CACHE_ENV_VAR",
     "DEFAULT_USER_CACHE",
     "resolve_cache_path",
@@ -558,4 +703,6 @@ __all__ = [
     "load_reliability_mask",
     "load_test_split",
     "load_noise_ceiling",
+    "load_model_predictions",
+    "load_b2_floor",
 ]

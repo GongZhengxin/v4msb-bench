@@ -39,7 +39,39 @@ CANONICAL_NAMES = {
     "rel_msb": "reliability_msb.npz",
     "noise_ceiling": "noise_ceiling_5ms.npz",
     "test_split": "test_split.json",
+    "b2_floor": "b2_floor.npz",
 }
+
+MODEL_PRED_NAMES = {  # CLI key -> canonical filename in cache
+    "m1_v4": "model_predictions/m1_v4.npz",
+    "m1_msb": "model_predictions/m1_msb.npz",
+    "m2_v4": "model_predictions/m2_v4.npz",
+    "m2_msb": "model_predictions/m2_msb.npz",
+    "m3_v4": "model_predictions/m3_v4.npz",
+    "m3_msb": "model_predictions/m3_msb.npz",
+    "m4_v4": "model_predictions/m4_v4.npz",
+    "m4_msb": "model_predictions/m4_msb.npz",
+}
+
+
+def _link_or_copy(src: Path, dst: Path, mode: str) -> str:
+    """Returns the verb actually used."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    if mode == "link":
+        try:
+            os.link(src, dst)
+            return "hardlink"
+        except OSError:
+            try:
+                os.symlink(src, dst)
+                return "symlink"
+            except OSError:
+                shutil.copy2(src, dst)
+                return "copy"
+    shutil.copy2(src, dst)
+    return "copy"
 
 
 def main() -> int:
@@ -50,16 +82,35 @@ def main() -> int:
     parser.add_argument("--rel-msb", type=Path, required=True, dest="rel_msb")
     parser.add_argument("--noise-ceiling", type=Path, required=True, dest="noise_ceiling")
     parser.add_argument("--test-split", type=Path, required=True, dest="test_split")
+    parser.add_argument("--b2-floor", type=Path, required=False, dest="b2_floor",
+                        help="Source path for B2 split-half drift floor .npz (Stage 2+).")
+    # Optional model_predictions sources (Stage 2+). Repeated --pred KEY=PATH.
+    parser.add_argument("--pred", action="append", default=[], dest="preds",
+                        help="Model predictions source (repeatable). Format: KEY=PATH. KEY ∈ "
+                             "{m1_v4,m1_msb,m2_v4,m2_msb,m3_v4,m3_msb,m4_v4,m4_msb}.")
     parser.add_argument("--mode", choices=["link", "copy"], default="link", help="link = OS hardlink (or symlink fallback); copy = full file copy.")
     args = parser.parse_args()
 
-    sources = {
+    sources: dict[str, Path] = {
         "psth": args.psth,
         "rel_v4": args.rel_v4,
         "rel_msb": args.rel_msb,
         "noise_ceiling": args.noise_ceiling,
         "test_split": args.test_split,
     }
+    if args.b2_floor is not None:
+        sources["b2_floor"] = args.b2_floor
+
+    pred_sources: dict[str, Path] = {}
+    for spec in args.preds:
+        if "=" not in spec:
+            print(f"ERROR: --pred expects KEY=PATH, got {spec!r}", file=sys.stderr)
+            return 2
+        k, v = spec.split("=", 1)
+        if k not in MODEL_PRED_NAMES:
+            print(f"ERROR: unknown --pred key {k!r}; valid: {list(MODEL_PRED_NAMES)}", file=sys.stderr)
+            return 2
+        pred_sources[k] = Path(v)
 
     target = args.target.expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
@@ -71,23 +122,17 @@ def main() -> int:
             print(f"ERROR: source for {key} does not exist: {src}", file=sys.stderr)
             return 2
         dst = target / CANONICAL_NAMES[key]
-        if dst.exists() or dst.is_symlink():
-            dst.unlink()
-        if args.mode == "link":
-            try:
-                os.link(src, dst)
-                print(f"  hardlink  {src.name} -> {dst.name}")
-            except OSError:
-                # Cross-volume hardlink fails; fall back to symlink, then copy.
-                try:
-                    os.symlink(src, dst)
-                    print(f"  symlink   {src.name} -> {dst.name}")
-                except OSError:
-                    shutil.copy2(src, dst)
-                    print(f"  copy      {src.name} -> {dst.name}  (link fallback)")
-        else:
-            shutil.copy2(src, dst)
-            print(f"  copy      {src.name} -> {dst.name}")
+        verb = _link_or_copy(src, dst, args.mode)
+        print(f"  {verb:<8s}  {src.name} -> {dst.name}")
+
+    for key, src in pred_sources.items():
+        src = src.expanduser().resolve()
+        if not src.exists():
+            print(f"ERROR: prediction source for {key} does not exist: {src}", file=sys.stderr)
+            return 2
+        dst = target / MODEL_PRED_NAMES[key]
+        verb = _link_or_copy(src, dst, args.mode)
+        print(f"  {verb:<8s}  {src.name} -> {MODEL_PRED_NAMES[key]}")
 
     print(
         "\nDone. Now export the cache root:\n"
