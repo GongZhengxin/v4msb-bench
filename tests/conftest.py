@@ -13,12 +13,23 @@ V4MSB_BENCH_CACHE env var so concurrent tests don't interfere.
 
 from __future__ import annotations
 
-import json
-import shutil
-from pathlib import Path
+import os
+# Force a headless matplotlib backend BEFORE any matplotlib import elsewhere
+# in the test session. Some Windows environments (base conda with broken
+# tcl, CI containers without DISPLAY) crash when TkAgg is selected.
+os.environ.setdefault("MPLBACKEND", "Agg")
+try:
+    import matplotlib  # noqa: E402
+    matplotlib.use("Agg", force=True)
+except ImportError:
+    pass  # matplotlib is an optional dep; analysis tests skip without it.
 
-import numpy as np
-import pytest
+import json  # noqa: E402
+import shutil  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SMALL_SUBSET_DIR = REPO_ROOT / "data" / "small_subset"

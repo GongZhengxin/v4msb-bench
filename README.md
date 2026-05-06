@@ -105,6 +105,12 @@ uv run python tests/smoke/stage3_supp_controls.py           # full anchor smoke,
 The pytest suite uses synthetic fixtures and runs without the data cache.
 The smoke harnesses require `V4MSB_BENCH_CACHE` to point at a real cache.
 
+The test session forces matplotlib's headless `Agg` backend
+(`tests/conftest.py` sets `MPLBACKEND=Agg`). If you run tests outside
+pytest and hit `_tkinter.TclError: Can't find a usable init.tcl`
+(common on Windows base-conda installs with broken Tk), set
+`MPLBACKEND=Agg` in the environment before invoking Python.
+
 ## Documentation
 
 - `data/README.md` -- dataset description, license, download, checksums,
