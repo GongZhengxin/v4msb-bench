@@ -1,0 +1,19 @@
+# Debug / smoke config for `data/small_subset/` (50 V4 + 50 MSB units × 100 images).
+# Used by scripts/quick_verify.sh and tests/smoke/. Reduces n_perm so the full
+# pipeline completes in <5 min for reviewer first-glance verification.
+
+inherits_from: evaluation/default.yaml
+
+shared:
+  reliability_threshold: 0.16
+  null_distribution:
+    n_perm: 50  # debug: reduced from 1000 for speed
+    seed: 42
+
+# Most hyperparameters inherit; debug only narrows perm counts and enables a
+# subset toggle (interpreted by the loader convention; effective when fixture
+# is data/small_subset/).
+debug:
+  enabled: true
+  n_unit_per_area: 50
+  n_image: 100

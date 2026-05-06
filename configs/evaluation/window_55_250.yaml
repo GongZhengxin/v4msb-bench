@@ -1,0 +1,11 @@
+# D1 window-sweep sensitivity config.
+# Used in supp §M.X "Window robustness". Overrides eval_window_ms only.
+# All other hyperparameters inherit from default.yaml at load time.
+
+inherits_from: evaluation/default.yaml
+
+b1_psth_baseline:
+  eval_window_ms: [55, 250]
+
+b3_dimensionality:
+  eval_window_ms: [55, 250]

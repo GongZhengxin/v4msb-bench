@@ -1,0 +1,561 @@
+"""Canonical data loaders for the V4+MSB benchmark.
+
+Cache root resolution order (no fallback to any project-internal path):
+
+1. Explicit ``cache_path=`` keyword argument (highest priority).
+2. ``V4MSB_BENCH_CACHE`` environment variable.
+3. ``~/.v4msb_bench/cache/``.
+4. Otherwise: :class:`FileNotFoundError` with guidance.
+
+Cache contents (canonical filenames, populated by ``data/download.py`` from
+HuggingFace or by ``scripts/setup_dev_cache.py`` from a developer source):
+
+* ``psth_5ms.npz`` — keys ``v4_psth`` (447, 10072, 60), ``msb_psth``
+  (428, 10072, 60), ``unique_stim`` (10072,), ``trial_count_v4`` (10072,),
+  ``trial_count_msb`` (10072,), ``bin_centers_ms`` (60,),
+  ``bin_width_ms`` (), ``smoothing_method`` ().
+* ``reliability_v4.npz`` / ``reliability_msb.npz`` — keys ``unit_id``,
+  ``r_full``, ``pass_mask``, ``mean_fr``, ``test_reliab`` (each one entry per
+  channel in raw UnitProp ordering: 481 V4 / 470 MSB; ``pass_mask`` filters
+  to the canonical 447 / 428 reliability-passing subset).
+* ``noise_ceiling_5ms.npz`` — keys ``reliability_A_v4`` (993, 447),
+  ``reliability_A_msb`` (993, 428), ``reliability_B_v4`` (60, 447),
+  ``reliability_B_msb`` (60, 428), ``test_stim`` (993,),
+  ``bin_centers_ms`` (60,), ``n_split`` ().
+* ``test_split.json`` — JSON with ``train_stim_index`` (9007),
+  ``test_stim_index`` (993), ``fob_stim_index`` (72), each 1-indexed.
+
+All loaders return :class:`xarray.DataArray` for array-shaped data so that
+``unit`` / ``image`` / ``time_bin`` axes are self-documenting.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+import xarray as xr
+
+# ---------------------------------------------------------------------------
+# Public constants
+# ---------------------------------------------------------------------------
+
+AREAS: tuple[str, ...] = ("v4", "msb")
+
+#: Canonical reliability-passing unit count per area (Phase 0 substrate audit).
+UNIT_COUNT: dict[str, int] = {"v4": 447, "msb": 428}
+
+#: Total NSD natural-image cache axis. The 0 sentinel is filtered upstream.
+N_IMAGE: int = 10072
+
+#: Test-set image count (993 images with 12 reps each on the canonical session).
+N_TEST_IMAGE: int = 993
+
+#: Canonical bin grid: 60 bins of 5 ms (post-stimulus-onset).
+N_BIN: int = 60
+
+#: Default 5 ms bin centers (post-onset, in ms): 2.5, 7.5, ..., 297.5.
+DEFAULT_BIN_CENTERS_MS: np.ndarray = np.arange(N_BIN, dtype=np.float64) * 5.0 + 2.5
+
+Area = Literal["v4", "msb"]
+
+# ---------------------------------------------------------------------------
+# Cache-path resolution
+# ---------------------------------------------------------------------------
+
+CACHE_ENV_VAR = "V4MSB_BENCH_CACHE"
+DEFAULT_USER_CACHE = Path("~/.v4msb_bench/cache").expanduser()
+
+_CACHE_NOT_FOUND_MSG = (
+    "V4MSB benchmark cache not found.\n"
+    "Reviewer / end user: run `python data/download.py --target ~/.v4msb_bench/cache/` "
+    "to fetch from HuggingFace.\n"
+    "Developer / contributor: `export {env}=<your-cache-dir>` to point at an existing cache.\n"
+    "Resolution order tried: explicit cache_path arg, ${env} env var, {default_user}.\n"
+).format(env=CACHE_ENV_VAR, default_user=DEFAULT_USER_CACHE)
+
+
+@dataclass(frozen=True)
+class _ResolvedCache:
+    """A resolved cache root + the source that produced it (for debugging)."""
+
+    root: Path
+    source: Literal["explicit_arg", "env_var", "default_user_cache"]
+
+
+def resolve_cache_path(cache_path: str | os.PathLike[str] | None = None) -> _ResolvedCache:
+    """Resolve cache root per the documented precedence.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None, optional
+        If given and the path exists as a directory, return it.
+
+    Returns
+    -------
+    _ResolvedCache
+        The resolved root and the source that won.
+
+    Raises
+    ------
+    FileNotFoundError
+        If none of the resolution sources point to an existing directory.
+    """
+    if cache_path is not None:
+        p = Path(cache_path)
+        if p.is_dir():
+            return _ResolvedCache(p, "explicit_arg")
+        raise FileNotFoundError(
+            f"Explicit cache_path does not exist as a directory: {p}\n\n" + _CACHE_NOT_FOUND_MSG
+        )
+
+    env_val = os.environ.get(CACHE_ENV_VAR)
+    if env_val:
+        p = Path(env_val).expanduser()
+        if p.is_dir():
+            return _ResolvedCache(p, "env_var")
+        raise FileNotFoundError(
+            f"{CACHE_ENV_VAR}={env_val!r} does not point to an existing directory.\n\n"
+            + _CACHE_NOT_FOUND_MSG
+        )
+
+    if DEFAULT_USER_CACHE.is_dir():
+        return _ResolvedCache(DEFAULT_USER_CACHE, "default_user_cache")
+
+    raise FileNotFoundError(_CACHE_NOT_FOUND_MSG)
+
+
+def _resolve_file(filename: str, cache_path: str | os.PathLike[str] | None = None) -> Path:
+    """Return ``<cache_root>/<filename>`` if it exists, else raise.
+
+    ``cache_path`` follows :func:`resolve_cache_path` semantics.
+    """
+    root = resolve_cache_path(cache_path).root
+    p = root / filename
+    if not p.exists():
+        raise FileNotFoundError(
+            f"Required cache file missing: {filename} (looked in {root}).\n"
+            f"This file should be present in the cache directory. "
+            f"Re-run download.py or check setup_dev_cache.py output.\n"
+        )
+    return p
+
+
+# ---------------------------------------------------------------------------
+# load_psth
+# ---------------------------------------------------------------------------
+
+
+def load_psth(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+    bin_size_ms: float = 5.0,
+    n_bin: int = N_BIN,
+    apply_reliability_mask: bool = True,
+    reliability_threshold: float = 0.16,
+) -> xr.DataArray:
+    """Load trial-averaged PSTH for a single cortical area.
+
+    The shipped PSTH cache stores values **already filtered** to the canonical
+    reliability-passing units (447 V4 / 428 MSB) at the project default
+    threshold ``test_reliab >= 0.16``. Therefore:
+
+    * ``apply_reliability_mask=True`` (default) and
+      ``reliability_threshold=0.16`` returns the cached array as-is.
+    * ``apply_reliability_mask=False`` raises :class:`ValueError`: the unfiltered
+      raster is not part of the released cache. To inspect raw raster contents
+      the user must work directly with the raster cache (not exposed in v0.1).
+    * Any other ``reliability_threshold`` value raises :class:`ValueError`
+      pointing the user to ``load_reliability_mask`` to obtain a custom unit
+      subset.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None, optional
+        Cache root override. See module docstring for resolution order.
+    area : {"v4", "msb"}
+        Cortical area.
+    bin_size_ms : float, optional
+        Currently must be ``5.0`` (only 5 ms PSTH is shipped). Forward-compat
+        knob — values other than 5.0 raise :class:`ValueError`.
+    n_bin : int, optional
+        Currently must be ``60``. Forward-compat knob.
+    apply_reliability_mask : bool, optional
+        Must be ``True`` in v0.1. See note above.
+    reliability_threshold : float, optional
+        Must be ``0.16`` in v0.1. See note above.
+
+    Returns
+    -------
+    xarray.DataArray
+        Dimensions ``("unit", "image", "time_bin")``. Coordinates:
+
+        * ``unit`` (int) — UnitProp 1-indexed unit IDs.
+        * ``image`` (int) — NSD ``stim_index`` values (1-indexed; 1..10072).
+        * ``time_bin`` (float) — bin center, ms post-onset.
+
+        Attributes:
+
+        * ``area`` : str
+        * ``bin_width_ms`` : int
+        * ``smoothing_method`` : str
+        * ``reliability_threshold`` : float
+        * ``unit_count`` : int
+
+    Raises
+    ------
+    FileNotFoundError
+        If the cache or required file is missing.
+    ValueError
+        If ``area`` is unknown or any forward-compat knob is non-default.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    if bin_size_ms != 5.0:
+        raise ValueError(
+            f"bin_size_ms={bin_size_ms} not supported; only 5.0 ms PSTH is shipped in v0.1."
+        )
+    if n_bin != N_BIN:
+        raise ValueError(f"n_bin={n_bin} not supported; only n_bin={N_BIN} is shipped in v0.1.")
+    if not apply_reliability_mask:
+        raise ValueError(
+            "apply_reliability_mask=False is not supported in v0.1. "
+            "The shipped PSTH cache is already filtered to the canonical "
+            "447 V4 / 428 MSB reliability-passing units."
+        )
+    if reliability_threshold != 0.16:
+        raise ValueError(
+            f"reliability_threshold={reliability_threshold} not supported in v0.1. "
+            "The shipped PSTH cache is filtered at the canonical 0.16 threshold. "
+            "Use load_reliability_mask() to obtain a custom unit subset."
+        )
+
+    p = _resolve_file("psth_5ms.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        psth = d[f"{area}_psth"]
+        unique_stim = d["unique_stim"]
+        trial_count = d[f"trial_count_{area}"]
+        bin_centers_ms = d["bin_centers_ms"]
+        bin_width_ms = int(d["bin_width_ms"])
+        smoothing_method = str(d["smoothing_method"])
+
+    expected_n = UNIT_COUNT[area]
+    if psth.shape != (expected_n, N_IMAGE, N_BIN):
+        raise ValueError(
+            f"PSTH cache shape mismatch for area={area}: "
+            f"expected ({expected_n}, {N_IMAGE}, {N_BIN}), got {psth.shape}. "
+            "Cache may be stale or corrupt."
+        )
+    if psth.dtype != np.float32:
+        # Coerce to float32 to match the documented contract; keep the value.
+        psth = psth.astype(np.float32, copy=False)
+
+    # Synthesize unit coords (1-indexed positional labels). The cache does not
+    # ship per-unit IDs in this file; reliability files carry the raw ID map.
+    unit_coord = np.arange(1, expected_n + 1, dtype=np.int64)
+
+    da = xr.DataArray(
+        psth,
+        dims=("unit", "image", "time_bin"),
+        coords={
+            "unit": unit_coord,
+            "image": np.asarray(unique_stim, dtype=np.int64),
+            "time_bin": np.asarray(bin_centers_ms, dtype=np.float64),
+        },
+        attrs={
+            "area": area,
+            "bin_width_ms": bin_width_ms,
+            "smoothing_method": smoothing_method,
+            "reliability_threshold": reliability_threshold,
+            "unit_count": expected_n,
+        },
+        name=f"psth_{area}",
+    )
+    da = da.assign_coords(trial_count=("image", np.asarray(trial_count, dtype=np.int64)))
+    return da
+
+
+# ---------------------------------------------------------------------------
+# load_reliability_mask
+# ---------------------------------------------------------------------------
+
+
+def load_reliability_mask(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+    threshold: float = 0.16,
+    use: Literal["selection", "noise_ceiling"] = "selection",
+) -> xr.DataArray:
+    """Return either the unit-selection mask or per-unit noise-ceiling values.
+
+    Two semantically distinct outputs share this entry point because both are
+    "reliability" in the broad sense — keep them disambiguated by the ``use``
+    keyword (see INCONS-6 in the verification log).
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+        Cache override.
+    area : {"v4", "msb"}
+    threshold : float, optional
+        Reliability cutoff applied to ``test_reliab`` when
+        ``use="selection"``. Default 0.16 (the canonical project threshold).
+    use : {"selection", "noise_ceiling"}, optional
+
+        * ``"selection"`` (default) — return the **post-filter** unit-ID array
+          (1-D :class:`xarray.DataArray`) for units passing
+          ``test_reliab >= threshold``. Length is the number of passing units
+          (447 V4 / 428 MSB at the canonical 0.16 threshold).
+        * ``"noise_ceiling"`` — return the per-unit ``test_reliab`` array
+          restricted to the same passing subset (1-D :class:`xarray.DataArray`,
+          length 447 / 428). This is the appropriate divisor for noise-corrected
+          Pearson r normalization (B1 ``r_norm`` Metric A).
+
+    Returns
+    -------
+    xarray.DataArray
+        1-D, dimension ``unit``, coords are the post-filter unit IDs.
+
+    Raises
+    ------
+    ValueError
+        If ``area`` or ``use`` is unknown, or threshold rejects all units.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    if use not in ("selection", "noise_ceiling"):
+        raise ValueError(
+            f"Unknown use={use!r}; expected one of ('selection', 'noise_ceiling')."
+        )
+
+    p = _resolve_file(f"reliability_{area}.npz", cache_path=cache_path)
+    with np.load(p, allow_pickle=True) as d:
+        unit_id = np.asarray(d["unit_id"]).astype(np.int64)
+        test_reliab = np.asarray(d["test_reliab"]).astype(np.float64)
+
+    pass_mask = test_reliab >= threshold
+    n_pass = int(pass_mask.sum())
+    if n_pass == 0:
+        raise ValueError(
+            f"No units pass threshold={threshold} for area={area}. "
+            f"Max test_reliab = {test_reliab.max():.4f}. "
+            "Lower the threshold or check cache integrity."
+        )
+    pass_unit_ids = unit_id[pass_mask]
+
+    if use == "selection":
+        return xr.DataArray(
+            pass_unit_ids,
+            dims=("unit",),
+            coords={"unit": pass_unit_ids},
+            attrs={
+                "area": area,
+                "threshold": threshold,
+                "n_total": int(unit_id.size),
+                "n_pass": n_pass,
+                "use": "selection",
+            },
+            name=f"reliability_selection_{area}",
+        )
+
+    # use == "noise_ceiling"
+    return xr.DataArray(
+        test_reliab[pass_mask],
+        dims=("unit",),
+        coords={"unit": pass_unit_ids},
+        attrs={
+            "area": area,
+            "threshold": threshold,
+            "n_total": int(unit_id.size),
+            "n_pass": n_pass,
+            "use": "noise_ceiling",
+            "description": (
+                "Spearman-Brown corrected split-half reliability r per passing unit. "
+                "Use as divisor for B1 noise-corrected r normalization."
+            ),
+        },
+        name=f"reliability_noise_ceiling_{area}",
+    )
+
+
+# ---------------------------------------------------------------------------
+# load_test_split
+# ---------------------------------------------------------------------------
+
+
+def load_test_split(
+    cache_path: str | os.PathLike[str] | None = None,
+) -> dict[str, np.ndarray]:
+    """Load NSD train / test / 12-rep-subset image-ID arrays.
+
+    The 12-rep subset is derived at runtime by intersecting the canonical 993
+    test stim IDs with the noise-ceiling cache (``test_stim`` field): every
+    image used for noise-ceiling computation has at least 12 trials. This
+    matches the project documentation that the 12-rep subset is a
+    runtime-derived view, not a separately stored field (resolves INCONS-B).
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+
+    Returns
+    -------
+    dict
+        Keys (all values are 1-D :class:`numpy.ndarray` of dtype ``int64``):
+
+        * ``train_image_ids`` — 9007 NSD stim_index values (1-indexed).
+        * ``test_image_ids`` — 993 stim_index values.
+        * ``test_subset_12rep_ids`` — subset of ``test_image_ids`` for which
+          a 12-rep noise-ceiling estimate is available (sorted ascending).
+        * ``fob_stim_index`` — 72 FOB localizer stim_index values
+          (10001..10072), retained for completeness.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the cache or required file is missing.
+    ValueError
+        If train and test sets overlap (data corruption check).
+    """
+    p_split = _resolve_file("test_split.json", cache_path=cache_path)
+    with p_split.open("r", encoding="utf-8") as fh:
+        raw = json.load(fh)
+
+    train = np.asarray(raw["train_stim_index"], dtype=np.int64)
+    test = np.asarray(raw["test_stim_index"], dtype=np.int64)
+    fob = np.asarray(raw.get("fob_stim_index", []), dtype=np.int64)
+
+    if train.size + test.size > 0:
+        overlap = np.intersect1d(train, test, assume_unique=False)
+        if overlap.size > 0:
+            raise ValueError(
+                f"Train and test stim_index sets overlap by {overlap.size} elements. "
+                "Cache integrity violated."
+            )
+
+    # Derive the 12-rep subset from the noise-ceiling cache's test_stim field.
+    p_nc = _resolve_file("noise_ceiling_5ms.npz", cache_path=cache_path)
+    with np.load(p_nc) as nc:
+        test_subset_12rep_ids = np.sort(np.asarray(nc["test_stim"], dtype=np.int64))
+
+    return {
+        "train_image_ids": train,
+        "test_image_ids": test,
+        "test_subset_12rep_ids": test_subset_12rep_ids,
+        "fob_stim_index": fob,
+    }
+
+
+# ---------------------------------------------------------------------------
+# load_noise_ceiling
+# ---------------------------------------------------------------------------
+
+
+def load_noise_ceiling(
+    cache_path: str | os.PathLike[str] | None = None,
+    *,
+    area: Area,
+    split: Literal["A", "B"] = "A",
+) -> xr.DataArray:
+    """Per-(unit, image) or per-(unit, bin) split-half noise-ceiling array.
+
+    Parameters
+    ----------
+    cache_path : str | PathLike | None
+    area : {"v4", "msb"}
+    split : {"A", "B"}
+
+        * ``"A"`` (default) — per-(image, unit) trajectory split-half. Returns
+          a 2-D array of shape ``(993, n_unit)`` (image-axis first).
+        * ``"B"`` — per-(bin, unit) image-tuning split-half. Returns shape
+          ``(60, n_unit)`` (bin-axis first).
+
+    Returns
+    -------
+    xarray.DataArray
+        2-D, dimensions either ``("image", "unit")`` (split A) or
+        ``("time_bin", "unit")`` (split B). Values are Spearman-Brown
+        corrected and clipped to ``[0, 1]``.
+
+    Raises
+    ------
+    ValueError
+        If ``area`` or ``split`` is unknown.
+    """
+    if area not in AREAS:
+        raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
+    if split not in ("A", "B"):
+        raise ValueError(f"Unknown split={split!r}; expected one of ('A', 'B').")
+
+    p = _resolve_file("noise_ceiling_5ms.npz", cache_path=cache_path)
+    with np.load(p) as d:
+        arr = d[f"reliability_{split}_{area}"]
+        test_stim = np.asarray(d["test_stim"], dtype=np.int64)
+        bin_centers_ms = np.asarray(d["bin_centers_ms"], dtype=np.float64)
+        n_split = int(d["n_split"])
+
+    expected_n = UNIT_COUNT[area]
+    if split == "A":
+        if arr.shape != (N_TEST_IMAGE, expected_n):
+            raise ValueError(
+                f"Noise ceiling split A shape mismatch for area={area}: "
+                f"expected ({N_TEST_IMAGE}, {expected_n}), got {arr.shape}."
+            )
+        return xr.DataArray(
+            np.asarray(arr, dtype=np.float64),
+            dims=("image", "unit"),
+            coords={"image": test_stim, "unit": np.arange(1, expected_n + 1, dtype=np.int64)},
+            attrs={
+                "area": area,
+                "split": "A",
+                "n_split": n_split,
+                "description": "Per-(image, unit) trajectory split-half r, Spearman-Brown corrected.",
+            },
+            name=f"noise_ceiling_A_{area}",
+        )
+
+    # split == "B"
+    if arr.shape != (N_BIN, expected_n):
+        raise ValueError(
+            f"Noise ceiling split B shape mismatch for area={area}: "
+            f"expected ({N_BIN}, {expected_n}), got {arr.shape}."
+        )
+    return xr.DataArray(
+        np.asarray(arr, dtype=np.float64),
+        dims=("time_bin", "unit"),
+        coords={
+            "time_bin": bin_centers_ms,
+            "unit": np.arange(1, expected_n + 1, dtype=np.int64),
+        },
+        attrs={
+            "area": area,
+            "split": "B",
+            "n_split": n_split,
+            "description": "Per-(bin, unit) image-tuning split-half r, Spearman-Brown corrected.",
+        },
+        name=f"noise_ceiling_B_{area}",
+    )
+
+
+__all__ = [
+    "AREAS",
+    "DEFAULT_BIN_CENTERS_MS",
+    "N_BIN",
+    "N_IMAGE",
+    "N_TEST_IMAGE",
+    "UNIT_COUNT",
+    "Area",
+    "CACHE_ENV_VAR",
+    "DEFAULT_USER_CACHE",
+    "resolve_cache_path",
+    "load_psth",
+    "load_reliability_mask",
+    "load_test_split",
+    "load_noise_ceiling",
+]

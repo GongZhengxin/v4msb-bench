@@ -1,0 +1,105 @@
+# Canonical evaluation hyperparameters.
+# Per spec §3.1; cite docs/methods_inventory.md v3 §Methods (per axis).
+
+shared:
+  reliability_threshold: 0.16
+  noise_ceiling_method: split_half
+  null_distribution:
+    n_perm: 1000
+    seed: 42
+
+# ===== Main axes (5) =====
+
+b1_psth_baseline:
+  eval_window_ms: [60, 200]
+  metric_a:
+    enabled: true
+    r_ceil_threshold: 0.1
+  metric_b:
+    enabled: true
+
+b2_phase_reordering:
+  eval_window_ms: [60, 200]
+  early_phase_ms: [60, 130]
+  late_phase_ms: [130, 200]
+  top_k_images: 50
+  d_floor:
+    n_split_half: 50
+  wilcoxon:
+    use_clipped: false  # canonical = unclipped (post-D2)
+
+b3_dimensionality:
+  eval_window_ms: [60, 200]
+  d_eff_method: participation_ratio
+  noise_correction:
+    method: rcvpca
+
+b5_cross_temporal:
+  eval_window_ms: [60, 300]
+  alignment_index_method: cross_temporal_pearson_full
+
+b7_covariance:
+  windows:
+    peak_ms: [80, 160]
+    late_ms: [200, 250]
+  alignment_method: rv_coefficient
+  subspace_method: top_k_grassmann
+  K_subspace: 10
+
+# ===== Supplementary axes (3) =====
+
+b4_rdm_trajectory:
+  eval_window_ms: [60, 250]
+  metric_canonical: 1_pearson  # path-D
+  metric_sensitivity: crossnobis  # D5 dual-metric (compression-below-null reporting)
+  L_normalization:
+    above_null: true  # report (null_mean - L) / null_mean (compression below null)
+    per_pair: true
+
+b4b_layer_time_rsa:
+  eval_window_ms: [60, 250]
+  metrics:  # post-D2 sequence-match
+    exact_match: true
+    within_one_layer: true
+    point_wise_spearman: true
+  monotonicity_rho: supplementary  # downgraded per D2
+
+b6_rrr_cluster:
+  three_lenses:
+    rank_95: true
+    d_comm: true
+    cluster_identity: true
+
+# ===== Controls =====
+
+t1a_random_feature:
+  n_features: 10000
+  K_readout: 32
+  alpha: 100.0
+  seed: 42
+
+t1b_rcvpca:
+  eval_window_ms: [60, 200]
+  area: v4
+  n_pca_components: 50
+  n_split: 50
+  rng_seed: 2026  # independent of sprint v1.6 seed=42 per D6 task B7
+
+t1d_filter_sweep:
+  threshold_grid: [0.10, 0.13, 0.16, 0.20, 0.25, 0.30]
+
+t1e_d_eff_definitions:
+  methods:
+    - participation_ratio
+    - participation_ratio_z
+    - rcvpca
+    - rcvpca_z
+
+t2d_k_sweep:
+  K_grid: [16, 32, 64, 128, 256]
+
+t3_m4_prescription:
+  align_window_ms:
+    peak: [80, 160]
+    late: [200, 250]
+  K_t: 10

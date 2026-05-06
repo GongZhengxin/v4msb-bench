@@ -1,0 +1,33 @@
+# Data path conventions and cache resolution.
+#
+# v4msb_bench resolves cache root in this strict order (no fallback to any
+# project-internal path; see src/v4msb_bench/data/loader.py:resolve_cache_path):
+#
+#   1. Explicit cache_path= argument
+#   2. V4MSB_BENCH_CACHE environment variable
+#   3. ~/.v4msb_bench/cache/
+
+cache:
+  env_var: V4MSB_BENCH_CACHE
+  default_user_cache: ~/.v4msb_bench/cache/
+
+# Canonical filenames inside the cache root.
+files:
+  psth: psth_5ms.npz
+  reliability_v4: reliability_v4.npz
+  reliability_msb: reliability_msb.npz
+  noise_ceiling: noise_ceiling_5ms.npz
+  test_split: test_split.json
+  model_predictions_dir: model_predictions
+
+# Dataset-level constants (informational; enforced in src/v4msb_bench/data/loader.py).
+constants:
+  n_image_total: 10072  # NSD natural-image cache axis (excludes 0 sentinel)
+  n_train: 9007
+  n_test: 993
+  n_test_subset_12rep: ~  # runtime-derived from noise_ceiling_5ms.npz:test_stim
+  n_unit_v4: 447  # post-filter, test_reliab >= 0.16
+  n_unit_msb: 428
+  bin_width_ms: 5
+  n_bin: 60
+  bin_centers_ms: "[2.5, 7.5, ..., 297.5]"  # 0..295 ms post-onset, bin centers

@@ -1,0 +1,91 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "v4msb-bench"
+version = "0.1.0.dev0"
+description = "V4+MSB Neuropixels benchmark for evaluating dynamic-population structure in deep vision encoders"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+    { name = "anonymous", email = "anonymous@anonymous.4open" },
+]
+keywords = [
+    "neuroscience",
+    "vision",
+    "benchmark",
+    "macaque",
+    "electrophysiology",
+    "neurips",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering",
+]
+
+dependencies = [
+    "numpy>=1.24,<3",
+    "scipy>=1.10",
+    "pandas>=2.0",
+    "xarray>=2023.1",
+    "h5py>=3.7",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+]
+release = [
+    "huggingface_hub>=0.20",
+    "mlcroissant>=1.0",
+]
+all = [
+    "v4msb-bench[test,release]",
+]
+
+[project.urls]
+"Homepage" = "[ANONYMIZED-URL]"
+"Repository" = "[ANONYMIZED-URL]"
+"Issue tracker" = "[ANONYMIZED-URL]"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+v4msb_bench = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+]
+markers = [
+    "slow: marks tests as slow (deselect with -m 'not slow')",
+    "smoke: real-data smoke tests (require V4MSB_BENCH_CACHE env var)",
+    "reproducibility: anchor-match tests against paper-quoted numbers",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "UP", "RUF"]
+ignore = ["E501"]  # line length handled by formatter
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
