@@ -330,6 +330,84 @@ def test_b6_lens3b_nc_r2_anchor_band():
         )
 
 
+# -----------------------------------------------------------------------------
+# B6 Lens 3c — top-K cluster pattern overlap (sprint v1.8.3)
+# -----------------------------------------------------------------------------
+
+
+def _b6_lens3c_skip_or_run():
+    """Helper: skip lens-3c tests cleanly when real cache unavailable."""
+    import os as _os
+    if not _os.environ.get("V4MSB_BENCH_CACHE"):
+        pytest.skip("V4MSB_BENCH_CACHE not set; skip real-cache anchor test")
+    from pathlib import Path as _P
+    cache = _P(_os.environ["V4MSB_BENCH_CACHE"])
+    if not (cache / "cluster_membership.npz").exists():
+        pytest.skip("cluster_membership.npz not in real cache")
+    out = evaluate_b6()
+    nr = out["numerical_results"]
+    msb = nr.get("lens_3c_msb_topk_overlap", {})
+    v4 = nr.get("lens_3c_v4_topk_overlap", {})
+    if not msb or not v4:
+        pytest.skip("lens 3c top-K overlap not produced by evaluate_b6")
+    return msb, v4
+
+
+def test_b6_lens3c_msb_top1_exact_all_models():
+    """MSB top-1 cluster pattern overlap = 1.0 for all 4 models (sender-asymmetry signature).
+
+    Sprint v1.8.3 anchor (paper §M.8 / T1.8.3_B6_cluster_pattern.json):
+    M1=M2=M3=M4=1.00 on the MSB recipient side.
+    """
+    msb, _ = _b6_lens3c_skip_or_run()
+    for m in ("M1", "M2", "M3", "M4"):
+        v = msb[m]["top_1"]
+        assert abs(v - 1.0) < 1e-9, (
+            f"B6 lens-3c MSB top-1[{m}]={v} != 1.0 (sprint v1.8.3 anchor)"
+        )
+
+
+def test_b6_lens3c_v4_top1_exact_all_models():
+    """V4 top-1 cluster pattern overlap = 0.0 for all 4 models (sender-asymmetry signature).
+
+    Sprint v1.8.3 anchor: M1=M2=M3=M4=0.00 on the V4 sender side. Contrast with
+    MSB top-1=1.0 establishes the §B6 sender-asymmetry narrative claim.
+    """
+    _, v4 = _b6_lens3c_skip_or_run()
+    for m in ("M1", "M2", "M3", "M4"):
+        v = v4[m]["top_1"]
+        assert abs(v - 0.0) < 1e-9, (
+            f"B6 lens-3c V4 top-1[{m}]={v} != 0.0 (sprint v1.8.3 anchor)"
+        )
+
+
+def test_b6_lens3c_msb_top2_exact_all_models():
+    """MSB top-2 cluster pattern overlap = 1.0 for all 4 models.
+
+    Sprint v1.8.3 anchor: M1=M2=M3=M4=1.00 on the MSB recipient side.
+    """
+    msb, _ = _b6_lens3c_skip_or_run()
+    for m in ("M1", "M2", "M3", "M4"):
+        v = msb[m]["top_2"]
+        assert abs(v - 1.0) < 1e-9, (
+            f"B6 lens-3c MSB top-2[{m}]={v} != 1.0 (sprint v1.8.3 anchor)"
+        )
+
+
+def test_b6_lens3c_v4_top2_heterogeneous():
+    """V4 top-2 cluster pattern overlap is heterogeneous: 0/0/0/0.5 (M4 unique).
+
+    Sprint v1.8.3 anchor (paper §M.8): M1=M2=M3=0.00, M4=0.50 on V4 sender side.
+    """
+    _, v4 = _b6_lens3c_skip_or_run()
+    expected = {"M1": 0.0, "M2": 0.0, "M3": 0.0, "M4": 0.5}
+    for m, exp in expected.items():
+        v = v4[m]["top_2"]
+        assert abs(v - exp) < 1e-9, (
+            f"B6 lens-3c V4 top-2[{m}]={v} != {exp} (sprint v1.8.3 anchor)"
+        )
+
+
 # =============================================================================
 # b3 → t1b hook delegation
 # =============================================================================

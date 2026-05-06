@@ -1,7 +1,7 @@
 """Stage 3 smoke harness: 3 supp axes + 8 controls on real cache.
 
-17-step plan with critical-path T1-B same-seed bitwise reproduce + B6 four
-anchors + B4 dual-metric.
+18-step plan with critical-path T1-B same-seed bitwise reproduce + B6 four
+anchors + B6 lens-3c top-K cluster pattern overlap + B4 dual-metric.
 
 Run via:
     python scripts/smoke_harness.py 3
@@ -30,7 +30,7 @@ def _banner(t):
 
 
 def step_1_t1b_critical_path():
-    _banner("Step 1 / 17 — T1-B V4 D_eff_nc from raster (same-seed [60.8, 61.3])")
+    _banner("Step 1 / 18 — T1-B V4 D_eff_nc from raster (same-seed [60.8, 61.3])")
     t0 = time.time()
     out = evaluate_t1b()
     dt = time.time() - t0
@@ -46,7 +46,7 @@ def step_1_t1b_critical_path():
 
 def step_2_b3_rcvpca_hook(t1b_out):
     """B3 → T1-B hook structural check (skip real rerun to save ~5 min compute)."""
-    _banner("Step 2 / 17 — B3 → T1-B hook structural check")
+    _banner("Step 2 / 18 — B3 → T1-B hook structural check")
     from v4msb_bench.evaluation.main_axes.b3_dimensionality import evaluate_b3
     import inspect
     src = inspect.getsource(evaluate_b3)
@@ -66,7 +66,7 @@ def step_3_t1a_random_feature():
     60-bin trajectory and reports the median over the eval window, which
     reproduces the 214.91 anchor bit-identically.
     """
-    _banner("Step 3 / 17 — T1-A random-feature D_eff (anchor 214.91, V4)")
+    _banner("Step 3 / 18 — T1-A random-feature D_eff (anchor 214.91, V4)")
     out = evaluate_t1a(config={"n_features": 10000, "alpha": 100.0, "rng_seed": 42,
                                 "eval_window_ms": [60, 200], "area": "v4"})
     d = out["numerical_results"]["d_eff_random_test"]
@@ -75,7 +75,7 @@ def step_3_t1a_random_feature():
 
 
 def step_4_t1d_filter_sweep():
-    _banner("Step 4 / 17 -- T1-D filter sweep V4 fold-change (anchor 1.6131)")
+    _banner("Step 4 / 18 -- T1-D filter sweep V4 fold-change (anchor 1.6131)")
     out = evaluate_t1d(config={"thresholds": [0.16, 0.30, 0.50],
                                  "eval_window_ms": [60, 200], "area": "v4"})
     fc = out["numerical_results"]["fold_change"]
@@ -84,7 +84,7 @@ def step_4_t1d_filter_sweep():
 
 
 def step_5_t1e_definitions():
-    _banner("Step 5 / 17 — T1-E 4 definitions fold spread (anchor 1.47×)")
+    _banner("Step 5 / 18 — T1-E 4 definitions fold spread (anchor 1.47×)")
     out = evaluate_t1e(config={"definitions": ["pr_raw", "pr_zscored", "K10_cumvar_inv"],
                                  "eval_window_ms": [60, 200], "area": "v4"})
     rows = out["numerical_results"]["d_eff_per_definition"]
@@ -95,7 +95,7 @@ def step_5_t1e_definitions():
 
 
 def step_6_t2d_k_sweep():
-    _banner("Step 6 / 17 — T2-D K-sweep (anchor [6.8, 15.6])")
+    _banner("Step 6 / 18 — T2-D K-sweep (anchor [6.8, 15.6])")
     out = evaluate_t2d(config={"K_grid": [16, 32, 64, 128, 256], "model": "M3",
                                 "area": "v4", "eval_window_ms": [60, 200]})
     K_vals = out["numerical_results"]["d_eff_per_K"]
@@ -104,7 +104,7 @@ def step_6_t2d_k_sweep():
 
 
 def step_7_t3a_align():
-    _banner("Step 7 / 17 — T3-A M4 vs M3 V4 align peak (anchor +20.13%)")
+    _banner("Step 7 / 18 — T3-A M4 vs M3 V4 align peak (anchor +20.13%)")
     out = evaluate_t3a(area="v4")
     delta = out["numerical_results"]["delta_peak_pct"]
     print(f"  V4 align peak Δ = {delta:+.2f}% (anchor +20.13%)")
@@ -112,7 +112,7 @@ def step_7_t3a_align():
 
 
 def step_8_t3b_acf():
-    _banner("Step 8 / 17 — T3-B M4 vs M3 ACF half-decay direction")
+    _banner("Step 8 / 18 — T3-B M4 vs M3 ACF half-decay direction")
     out = evaluate_t3b(area="v4")
     nr = out["numerical_results"]
     print(f"  M3 half-decay: {nr['m3_acf_half_decay_ms']:.1f} ms; "
@@ -123,7 +123,7 @@ def step_8_t3b_acf():
 
 
 def step_9_t3c_image_rank():
-    _banner("Step 9 / 17 — T3-C image-rank corr (V4 anchor neural=0.27, M4=0.74)")
+    _banner("Step 9 / 18 — T3-C image-rank corr (V4 anchor neural=0.27, M4=0.74)")
     out = evaluate_t3c(area="v4")
     nr = out["numerical_results"]
     print(f"  rank_corr V4: neural={nr['rank_corr_neural_median']:.3f}, "
@@ -131,13 +131,13 @@ def step_9_t3c_image_rank():
 
 
 def step_10_t3d_alpha_sweep():
-    _banner("Step 10 / 17 — T3-D two-branch ensemble alpha sweep")
+    _banner("Step 10 / 18 — T3-D two-branch ensemble alpha sweep")
     out = evaluate_t3d(area="v4", alpha_grid=[0.0, 0.5, 1.0])
     print(f"  median r per alpha: {out['numerical_results']['median_r_per_alpha']}")
 
 
 def step_11_b4_pearson():
-    _banner("Step 11 / 17 — B4 V4 1-Pearson L (anchor 2793.86, ±5%)")
+    _banner("Step 11 / 18 — B4 V4 1-Pearson L (anchor 2793.86, ±5%)")
     psth = load_psth(area="v4")
     out = evaluate_b4(psth=psth, area="v4", n_perm=200, seed=42,
                        config={"eval_window_ms": [60, 250]})
@@ -148,7 +148,7 @@ def step_11_b4_pearson():
 
 
 def step_12_b4_crossnobis():
-    _banner("Step 12 / 17 — B4 V4 crossnobis L (derived; anchor 1312.12, ±5%)")
+    _banner("Step 12 / 18 — B4 V4 crossnobis L (derived; anchor 1312.12, ±5%)")
     psth = load_psth(area="v4")
     out = evaluate_b4(psth=psth, area="v4", n_perm=200, seed=42)
     cn = out["numerical_results"]["crossnobis"]
@@ -162,7 +162,7 @@ def step_12_b4_crossnobis():
 
 
 def step_13_b4b_sequence_match():
-    _banner("Step 13 / 17 — B4b MSB seq_spearman 4 cells (post-D2)")
+    _banner("Step 13 / 18 — B4b MSB seq_spearman 4 cells (post-D2)")
     out = evaluate_b4b(ref_dnn="resnet50", n_perm=100, seed=2026)
     cells = out["numerical_results"]["per_cell_three_tuple"]
     print(f"  per-cell three-tuple count: {len(cells)}")
@@ -181,7 +181,7 @@ def _b6_eval_cached():
 
 
 def step_14_b6_lens1_lens2():
-    _banner("Step 14 / 17 -- B6 lens-1 rank-95 + lens-2 D_comm")
+    _banner("Step 14 / 18 -- B6 lens-1 rank-95 + lens-2 D_comm")
     out = _b6_eval_cached()
     nr = out["numerical_results"]
     rank95 = nr["lens_1_rank_95"]
@@ -192,19 +192,46 @@ def step_14_b6_lens1_lens2():
 
 
 def step_15_b6_lens3():
-    _banner("Step 15 / 17 -- B6 lens-3 nc_R^2 + cluster top-1 overlap")
+    _banner("Step 15 / 18 -- B6 lens-3b nc_R^2 (lens-3c top-K split to step 16)")
     out = _b6_eval_cached()
     nr = out["numerical_results"]
     nc_per_model = nr["lens_3b_nc_r_squared_per_model"]
     print(f"  nc_R^2 per model: {nc_per_model} (anchor [0.39, 0.44])")
-    print(f"  MSB top-1 overlap = {nr['lens_3c_msb_top1_overlap']} (anchor 1.0); "
-          f"V4 = {nr['lens_3c_v4_top1_overlap']} (anchor 0.0)")
     for m, v in nc_per_model.items():
         assert 0.35 <= v <= 0.48, f"P0 ESCALATE: B6 lens-3b nc_R^2[{m}]={v} outside anchor band [0.35, 0.48]"
 
 
-def step_16_b4_seed_determinism():
-    _banner("Step 16 / 17 — B4 seed determinism (n_perm=20)")
+def step_16_b6_lens3c_topk():
+    _banner("Step 16 / 18 -- B6 lens-3c MSB+V4 top-K cluster pattern overlap (sprint v1.8.3)")
+    out = _b6_eval_cached()
+    nr = out["numerical_results"]
+    msb = nr["lens_3c_msb_topk_overlap"]   # {model: {top_k: float}}
+    v4 = nr["lens_3c_v4_topk_overlap"]
+    models = ("M1", "M2", "M3", "M4")
+    print(f"  MSB top-1: {[msb[m]['top_1'] for m in models]} (anchor 1.0/all)")
+    print(f"  MSB top-2: {[msb[m]['top_2'] for m in models]} (anchor 1.0/all)")
+    print(f"  V4  top-1: {[v4[m]['top_1'] for m in models]} (anchor 0.0/all)")
+    print(f"  V4  top-2: {[v4[m]['top_2'] for m in models]} (anchor 0.0/0.0/0.0/0.5)")
+    for m in models:
+        assert msb[m]['top_1'] == 1.0, (
+            f"P0 ESCALATE: MSB top-1[{m}]={msb[m]['top_1']} != 1.0 "
+            f"(sender-asymmetry signature broken)"
+        )
+        assert v4[m]['top_1'] == 0.0, (
+            f"P0 ESCALATE: V4 top-1[{m}]={v4[m]['top_1']} != 0.0"
+        )
+        assert msb[m]['top_2'] == 1.0, (
+            f"P0 ESCALATE: MSB top-2[{m}]={msb[m]['top_2']} != 1.0"
+        )
+    expected_v4_top2 = {'M1': 0.0, 'M2': 0.0, 'M3': 0.0, 'M4': 0.5}
+    for m, exp in expected_v4_top2.items():
+        assert v4[m]['top_2'] == exp, (
+            f"P0 ESCALATE: V4 top-2[{m}]={v4[m]['top_2']} != {exp}"
+        )
+
+
+def step_17_b4_seed_determinism():
+    _banner("Step 17 / 18 — B4 seed determinism (n_perm=20)")
     psth = load_psth(area="v4")
     a = evaluate_b4(psth=psth, area="v4", n_perm=20, seed=42)
     b = evaluate_b4(psth=psth, area="v4", n_perm=20, seed=42)
@@ -214,8 +241,8 @@ def step_16_b4_seed_determinism():
     print(f"  B4 L_pearson bit-identical [OK]")
 
 
-def step_17_schema_repr():
-    _banner("Step 17 / 17 — schema check (axis_id + provenance.commit_hash for all 11 axes)")
+def step_18_schema_repr():
+    _banner("Step 18 / 18 — schema check (axis_id + provenance.commit_hash for all 11 axes)")
     psth = load_psth(area="v4")
     outs = [
         evaluate_t1a(config={"n_features": 100, "alpha": 100.0, "rng_seed": 42,
@@ -255,9 +282,10 @@ def main() -> int:
     step_13_b4b_sequence_match()
     step_14_b6_lens1_lens2()
     step_15_b6_lens3()
-    step_16_b4_seed_determinism()
-    step_17_schema_repr()
-    print("\n=== Stage 3 smoke harness PASS ===")
+    step_16_b6_lens3c_topk()
+    step_17_b4_seed_determinism()
+    step_18_schema_repr()
+    print("\n=== Stage 3 follow-up smoke harness PASS ===")
     return 0
 
 
