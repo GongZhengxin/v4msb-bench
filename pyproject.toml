@@ -44,13 +44,32 @@ test = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
 ]
+notebooks = [
+    "matplotlib>=3.8",
+    "jupyter>=1.0",
+    "nbconvert>=7.0",
+]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "matplotlib>=3.8",
+    "jupyter>=1.0",
+    "nbconvert>=7.0",
+    "tqdm>=4.65",
+]
 release = [
     "huggingface_hub>=0.20",
     "mlcroissant>=1.0",
 ]
 all = [
-    "v4msb-bench[test,release]",
+    "v4msb-bench[test,notebooks,dev,release]",
 ]
+
+[project.scripts]
+v4msb-bench-quick = "v4msb_bench.cli.quick_verify:main"
+v4msb-bench-reproduce-main = "v4msb_bench.cli.reproduce_main:main"
+v4msb-bench-reproduce-supp = "v4msb_bench.cli.reproduce_supp:main"
+v4msb-bench-prepare-snapshot = "v4msb_bench.cli.prepare_snapshot:main"
 
 # [project.urls] intentionally omitted for anonymous NeurIPS 2026 review.
 # Restored at camera-ready (see .github/ANONYMOUS_PREP.md).
@@ -95,3 +114,12 @@ ignore = ["E501"]  # line length handled by formatter
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.2.0",
+    "jupyter>=1.1.1",
+    "matplotlib>=3.10.9",
+    "nbconvert>=7.17.1",
+    "nbformat>=5.10.4",
+]

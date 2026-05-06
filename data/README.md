@@ -16,7 +16,7 @@ For NeurIPS double-blind review, anonymous mirror at: `[ANONYMIZED-4OPEN-OR-HF-A
 | `noise_ceiling_5ms.npz` | TBD MB | Split-A (per-(image, unit) trajectory) + Split-B (per-(bin, unit) image-tuning) reliability arrays for the 993 test images |
 | `test_split.json` | TBD KB | NSD train/test stim_index split (9007 / 993) + FOB localizer indices |
 | `model_predictions/` | TBD GB | M1/M2/M3/M4 readout predictions on the 993 test images (Stage 2+) |
-| `b4_crossnobis_rdm.npz` | TBD MB | **Derived**. Pre-computed crossnobis-Mahalanobis RDM (38-bin, V4 + MSB) — see Stage 3 release notes. |
+| `b4_crossnobis_rdm.npz` | TBD MB | **Derived**. Pre-computed crossnobis-Mahalanobis RDM (38-bin, V4 + MSB) -- see Stage 3 release notes. |
 | `b4b_best_layer_arrays.npz` | TBD KB | **Derived**. Pre-computed B4b layer-time RSA best-layer 38-bin sequences per (ref_DNN, source, area). |
 | `cluster_membership.npz` | TBD KB | **Derived**. Pre-computed B6 within-area cluster membership arrays. |
 | `t1a_d_eff_traj_v4.npz` | ~4 KB | **Derived**. Pre-computed T1-A architectural-ceiling D_eff trajectory (60 bins, V4); sprint v1.6 anchor 214.91 in eval window [60, 200] ms. |
@@ -30,7 +30,7 @@ Data: CC-BY 4.0 (this directory).
 
 The neural recordings were collected under [ANONYMIZED] institutional
 animal-care protocol approval. Stimulus images are from the Natural Scenes
-Dataset (Allen et al., 2022) — see <https://naturalscenesdataset.org/> for
+Dataset (Allen et al., 2022) -- see <https://naturalscenesdataset.org/> for
 NSD's own license terms.
 
 ## Download
@@ -75,3 +75,56 @@ python -m v4msb_bench.data.verify_checksums --cache ~/.v4msb_bench/cache/
   year={2026}
 }
 ```
+
+## Using v4msb_bench from Python / CLI / Notebooks
+
+### CLI
+
+```bash
+v4msb-bench-quick                   # 5-min anchor verify
+v4msb-bench-reproduce-main          # paper Table 1 main results
+v4msb-bench-reproduce-supp          # paper section M.8 supp + controls
+v4msb-bench-prepare-snapshot        # anonymous tarball for reviewers
+```
+
+All commands honour the same 3-tier cache resolution as the Python loaders
+(`cache_path=` arg > `V4MSB_BENCH_CACHE` env > `~/.v4msb_bench/cache/`).
+Pass `--help` to any command for full options.
+
+### Python
+
+```python
+import v4msb_bench
+
+psth   = v4msb_bench.load_psth(area="v4")
+nc_a   = v4msb_bench.load_noise_ceiling(area="v4", split="A")
+nc_b   = v4msb_bench.load_noise_ceiling(area="v4", split="B")
+preds  = v4msb_bench.load_model_predictions(model="M4", area="v4")
+
+from v4msb_bench.evaluation.main_axes.b1_psth_baseline import evaluate_b1
+out = evaluate_b1(
+    psth=psth,
+    predictions=preds,
+    noise_ceiling_A=nc_a,
+    noise_ceiling_B=nc_b,
+    area="v4",
+)
+print(out["numerical_results"]["metric_b_norm"]["median"])  # ~0.624 for M3
+```
+
+The other 7 axes follow the same pattern:
+`evaluate_b{2,3,5,7}` in `evaluation.main_axes.*`,
+`evaluate_b4 / evaluate_b4b / evaluate_b6` in `evaluation.supp_axes.*`,
+and the 9 controls in `evaluation.controls.*`.
+
+### Notebooks
+
+```bash
+uv run jupyter notebook notebooks/01_quickstart.ipynb           # ~2 min
+uv run jupyter notebook notebooks/02_axis_b1_walkthrough.ipynb  # ~3 min
+uv run jupyter notebook notebooks/03_compare_models.ipynb       # ~7 min, manual run recommended
+```
+
+Notebook 03 (`compare_models`) sweeps all 5 main + 3 supp axes across 4
+models x 2 areas; manual cell-by-cell execution is recommended over
+`nbconvert --execute` because intermediate plots benefit from inspection.
