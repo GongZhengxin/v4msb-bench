@@ -40,8 +40,8 @@ The benchmark ships in two flavours:
 
 | Flavour | Size | Contents | Use case |
 |---|---|---|---|
-| **Lite tarball** (`v4msb_bench_release_v0.1.tar.xz`) | ~250 MB | psth + raster + 4 small derived + reliability + noise_ceiling + M1+M4 predictions | OpenReview supp upload, fresh-extracted `v4msb-bench-quick` |
-| **Full HF dataset** | ~1.7 GB | Lite + b4_crossnobis_rdm.npz + M2/M3 predictions | `v4msb-bench-reproduce-{main,supp}` full sweep |
+| **Lite tarball** (`v4msb_bench_release_v0.1.tar.xz`) | ~397 MB (xz) | psth + raster + 4 small derived + reliability + noise_ceiling + M1 V4/MSB + M4 V4 predictions | OpenReview supp upload (cap 500 MB), fresh-extracted `v4msb-bench-quick` |
+| **Full HF dataset** | ~1.7 GB | Lite + b4_crossnobis_rdm.npz + M2/M3 V4/MSB + M4 MSB predictions | `v4msb-bench-reproduce-{main,supp}` full sweep |
 
 Lite -> Full upgrade path (after extracting the tarball):
 
@@ -60,6 +60,27 @@ If you run `v4msb-bench-quick` from the lite tarball without first running
 `v4msb-bench-download`, the CLI exits cleanly with code 2 and prints the
 download command (no Python traceback). The 2-step flow is the canonical
 reviewer cold-start.
+
+### Quick verify B6 lens-3c lite-mode result
+
+`v4msb-bench-quick` reports B6 lens-3c MSB top-1 cluster overlap as
+`[1.0, NaN, NaN, 1.0]` on the lite tarball -- the M2/M3 cells are NaN
+because the release tarball ships only M1 + M4 predictions for fast
+cold-start (~50 s). The M1 + M4 cells equal `1.0` EXACT, which is the
+sender-asymmetry signature anchored in paper Sec B6.
+
+The full 4-model anchor `[1.0, 1.0, 1.0, 1.0]` (and the V4 receiver-side
+`[0.0, 0.0, 0.0, 0.5]` heterogeneity) is reproduced via the 2-step flow:
+
+```bash
+v4msb-bench-download                           # downloads M2/M3 + b4_crossnobis (~1.6 GB)
+v4msb-bench-reproduce-supp --area both --axes b6
+cat results/supp/b6_v4.json | jq .numerical_results.lens_3c_msb_topk_overlap
+cat results/supp/b6_v4.json | jq .numerical_results.lens_3c_v4_topk_overlap
+```
+
+See paper Sec M.8 for the full sender-asymmetry numbers and narrative
+rationale based on the 4-model anchor table.
 
 ## CLI tools
 

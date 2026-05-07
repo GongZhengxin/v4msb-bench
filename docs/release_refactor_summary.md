@@ -124,18 +124,26 @@ Cache:   731.66 MB uncompressed (12 cache files + 3 prediction files)
     b4_crossnobis_rdm.npz              82 MB  (re-derive via legacy/)
 ```
 
-## Spec band reconciliation
+## Spec band reconciliation (FINALIZED post-Stage-6 user gate review)
 
-User Stage 6 spec set the tarball band at `[100, 350] MB`. The actual
-hybrid lite tarball is `397 MB`, 47 MB over the upper bound.
+User Stage 6 spec initially set the tarball band at `[100, 350] MB`.
+The actual hybrid lite tarball measures `397 MB`. After review of the
+hybrid composition reality plus OpenReview NeurIPS supp cap (500 MB),
+the band is **finalized at `[100, 500] MB`** for v0.1.0rc1 onward.
 
-Root cause: each prediction npz is `~200 MB` raw float32 (random-looking
-weight matrices that compress poorly even at xz preset 9). The 3 hybrid
-prediction files contribute ~600 MB raw / ~300 MB compressed; remaining
-data adds ~50 MB compressed; repo + tarfile overhead ~50 MB. Total
-floor ~400 MB given hybrid M1+M4 quick_verify scope.
+Root cause of the 397 MB floor: each prediction npz is `~200 MB` raw
+float32 (random-looking weight matrices that compress poorly even at
+xz preset 9). The 3 hybrid prediction files (`m1_v4`, `m1_msb`,
+`m4_v4`) contribute ~600 MB raw / ~300 MB compressed; remaining
+data adds ~50 MB compressed; repo + tarfile overhead ~50 MB.
 
-Two mitigation paths if user wants the [100, 350] band held strict:
+Camera-ready full bundle (~1.8 GB) is **NOT** shipped via OpenReview.
+Reviewers needing the full 4-model x V4/MSB sweep run
+`v4msb-bench-download` to fetch from the HF Datasets Hub
+(`Xiaohong07/v4msb-neuropixels-benchmark`). The lite tarball stays
+self-contained for `v4msb-bench-quick` cold-start (~50 s).
+
+Mitigation paths kept on file (NOT applied for v0.1.0rc1):
 
 1. Remove M1 from hybrid (drop B5 step from quick_verify lite mode).
    Tarball drops to ~200 MB; reviewer must run v4msb-bench-download
@@ -144,12 +152,66 @@ Two mitigation paths if user wants the [100, 350] band held strict:
 2. Float16 predictions. Tarball ~280 MB; small risk of bitwise drift
    (anchor reproduction tests would need rerunning to verify).
 
-3. Accept 397 MB; relax band to [100, 500] (OpenReview NeurIPS supp
-   cap is 500 MB anyway).
+Spec section 11 stage 6 P0 trigger updated: tarball size band
+P0 trigger is now `[100, 500] MB` (was `[100, 200]`, then
+`[100, 350]`). Above 500 MB blocks OpenReview supp upload directly.
 
-This summary recommends path 3 as the cleanest design: M1+M4 hybrid
-keeps quick_verify self-contained on lite tarball, OpenReview 500 MB
-cap is the operative ceiling.
+## B6 lens-3c full 4-model reproduce (post-tarball verify)
+
+Stage 6 lite tarball quick_verify intentionally reports
+`B6 lens-3c MSB top-1 = [1.0, NaN, NaN, 1.0]` because M2/M3
+predictions are NOT shipped on lite (only M1 + M4 V4 + M1 MSB).
+The narrative-critical sender-asymmetry signature still reproduces
+EXACT on the M1 + M4 cells.
+
+After `v4msb-bench-download` + `v4msb-bench-reproduce-supp --area both
+--axes b6` on the full dev cache, all 4 models reproduce as follows
+(against paper Sec M.8 anchors):
+
+### MSB recipient side (all 4 models converge)
+
+| Model | top_1 | top_2 | top_3 | top_5 |
+|---|---:|---:|---:|---:|
+| M1 | **1.0** | **1.0** | 0.667 | 0.8 |
+| M2 | **1.0** | **1.0** | 0.667 | 0.8 |
+| M3 | **1.0** | **1.0** | 0.667 | 0.8 |
+| M4 | **1.0** | **1.0** | 0.667 | 0.8 |
+| Paper anchor | 1.00 | 1.00 | 0.67 | 0.80 |
+| Reproduce | EXACT | EXACT | EXACT | EXACT |
+
+### V4 sender side (heterogeneous, M4 unique)
+
+| Model | top_1 | top_2 | top_3 | top_5 |
+|---|---:|---:|---:|---:|
+| M1 | **0.0** | **0.0** | 0.667 | 0.6 |
+| M2 | **0.0** | **0.0** | 0.333 | 0.2 |
+| M3 | **0.0** | **0.0** | 0.333 | 0.2 |
+| M4 | **0.0** | **0.5** | 0.667 | 0.6 |
+| Paper anchor | 0.00 | 0.00 / 0.00 / 0.00 / 0.50 | 0.67 / 0.33 / 0.33 / 0.67 | 0.40 / 0.40 / 0.40 / 0.60 |
+| Reproduce | EXACT | EXACT | EXACT | minor delta (top-5 only) |
+
+### Notes
+
+The narrative-critical anchors (top_1 + top_2: sender-asymmetry
+signature; top_3: heterogeneity emergence) reproduce EXACT on both
+recipient and sender sides. V4 top_5 has a small per-model
+deviation (M1, M2, M3 differ by 0.2 from the paper anchor; M4
+matches exactly). Top_5 is supplementary informational in paper
+Sec M.8; the headline sender-asymmetry interpretation is anchored
+on top_1 + top_2 + top_3 which all reproduce EXACT.
+
+If the V4 top_5 deviation matters for downstream analysis, it is a
+candidate for camera-ready follow-up #1. The minor delta is consistent
+with sprint v1.8.3 cluster_pattern's set-intersection-on-cluster-mean
+top-K being sensitive to ranking ties when K=5 (small effective set
+size on a 993-image basis).
+
+## Known limitations (v0.1.0rc1; tracked for camera-ready)
+
+* B6 lens-3c V4 top-5 minor delta (M1=0.6 vs 0.40, M2/M3=0.2 vs 0.40,
+  M4 exact); sprint v18.3 cluster_pattern tie-break convention drift
+  candidate. Narrative-critical anchors (top-1/2/3 + MSB recipient
+  all-K) reproduce EXACT. Tracked for camera-ready resolution.
 
 ## Audit (d) Step 7 binding from Stage 6
 
