@@ -41,6 +41,16 @@ COMPUTE_ARGS: dict[str, object] = {
     "stage_2_script": "package_cluster_membership.py",
 }
 
+SOURCE_PIPELINE = (
+    "legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py + "
+    "package_cluster_membership.py"
+)
+
+COMPUTE_COMMAND = (
+    "uv run python legacy/derived_artifact_sources/compute_leiden_consensus_clusters.py "
+    "&& uv run python legacy/derived_artifact_sources/package_cluster_membership.py"
+)
+
 
 def patch_one(npz_path: Path) -> None:
     """Add ``_compute_args`` to a cluster_membership.npz in-place (rewrite)."""
@@ -51,22 +61,29 @@ def patch_one(npz_path: Path) -> None:
         arrays: dict[str, np.ndarray] = {k: d[k] for k in d.files}
 
     compute_args_blob = np.array(json.dumps(COMPUTE_ARGS))
-    existing = arrays.get("_compute_args")
-    if existing is not None:
-        try:
-            existing_str = str(existing)
-            if existing_str == str(compute_args_blob):
-                print("  _compute_args already present and identical; skipping rewrite")
-                return
-            print(f"  _compute_args present but stale; will overwrite")
-        except Exception:
-            print("  _compute_args present but unreadable; will overwrite")
+    source_pipeline_blob = np.array(SOURCE_PIPELINE)
+    compute_command_blob = np.array(COMPUTE_COMMAND)
+
+    fields_current = (
+        str(arrays.get("_compute_args", "")) == str(compute_args_blob)
+        and str(arrays.get("_source_pipeline", "")) == str(source_pipeline_blob)
+        and str(arrays.get("_compute_command", "")) == str(compute_command_blob)
+    )
+    if fields_current:
+        print("  _compute_args + _source_pipeline + _compute_command already current; "
+              "skipping rewrite")
+        return
+    print("  metadata fields stale or missing; will overwrite")
 
     arrays["_compute_args"] = compute_args_blob
+    arrays["_source_pipeline"] = source_pipeline_blob
+    arrays["_compute_command"] = compute_command_blob
     np.savez_compressed(npz_path, **arrays)
     size_mb = npz_path.stat().st_size / 1e6
-    print(f"  wrote patched cluster_membership.npz ({size_mb:.2f} MB) "
-          f"with _compute_args (json blob length {len(json.dumps(COMPUTE_ARGS))})")
+    print(f"  wrote patched cluster_membership.npz ({size_mb:.2f} MB)")
+    print(f"  _compute_args json blob length: {len(json.dumps(COMPUTE_ARGS))}")
+    print(f"  _source_pipeline: {SOURCE_PIPELINE}")
+    print(f"  _compute_command: {COMPUTE_COMMAND}")
 
 
 def main(argv: list[str] | None = None) -> int:
