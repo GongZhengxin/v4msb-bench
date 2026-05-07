@@ -4,7 +4,7 @@ Hits the full real PSTH cache (447 V4 + 428 MSB units × 10072 images × 60 bin)
 plus all 8 model_predictions files. Verifies:
 
 * Step 1 — B1 V4 metric_b_norm median anchor match (±5% [0.59, 0.66])
-* Step 2 — B2 V4 d_floor median + unclipped Wilcoxon p ≪ 1e-13
+* Step 2 — B2 V4 d_floor median + unclipped Wilcoxon p << 1e-13
 * Step 3 — B3 V4 D_eff(peak) anchor match (±5% [157, 175])
 * Step 4 — B5 neural AI ~ +0.099 + ridge_d ~ +45 ms
 * Step 5 — B7 M4 vs M3 V4 peak alignment +20-27%
@@ -67,7 +67,7 @@ def step_1_b1_v4_anchor() -> dict[str, Any]:
 
 
 def step_2_b2_v4_unclipped_p() -> dict[str, Any]:
-    _banner("Step 2 / 7 — B2 V4 d_floor + unclipped Wilcoxon p (≪ 1e-13)")
+    _banner("Step 2 / 7 — B2 V4 d_floor + unclipped Wilcoxon p (<< 1e-13)")
     psth = load_psth(area="v4")
     pred = load_predictions(model="M4", area="v4")
     floor = load_b2_floor(area="v4")
@@ -76,14 +76,14 @@ def step_2_b2_v4_unclipped_p() -> dict[str, Any]:
     dt = time.time() - t0
     nr = out["numerical_results"]
     print(f"  B2 V4 d_floor median = {nr['d_floor_median']:.4f} (anchor 0.8844)")
-    print(f"  B2 V4 M4 unclipped Wilcoxon p = {nr['wilcoxon_unclipped_p']:.3e} (target ≪ 1e-13)")
+    print(f"  B2 V4 M4 unclipped Wilcoxon p = {nr['wilcoxon_unclipped_p']:.3e} (target << 1e-13)")
     print(f"  compute time {dt:.1f}s")
     if not (0.85 <= nr["d_floor_median"] <= 0.92):
         raise AssertionError(f"B2 V4 d_floor_median {nr['d_floor_median']:.4f} outside [0.85, 0.92]")
     if nr["wilcoxon_unclipped_p"] > 1e-13:
         raise AssertionError(
             f"B2 V4 M4 unclipped Wilcoxon p = {nr['wilcoxon_unclipped_p']:.3e} > 1e-13 — "
-            f"narrative anchor 'p ≤ 10⁻¹³' broken; halt + escalate."
+            f"narrative anchor 'p <= 10^-13' broken; halt + escalate."
         )
     if nr["canonical_path"] != "unclipped":
         raise AssertionError(f"B2 canonical_path = {nr['canonical_path']!r} (expected 'unclipped' post-D2)")

@@ -36,17 +36,30 @@ v4msb-bench-quick    # ~5 min smoke verify
 
 ### Downloading the data
 
-The full benchmark cache (~1.7 GB) is hosted on HuggingFace at
-https://huggingface.co/datasets/Xiaohong07/v4msb-neuropixels-benchmark.
+The benchmark ships in two flavours:
+
+| Flavour | Size | Contents | Use case |
+|---|---|---|---|
+| **Lite tarball** (`v4msb_bench_release_v0.1.tar.xz`) | ~250 MB | psth + raster + 4 small derived + reliability + noise_ceiling + M1+M4 predictions | OpenReview supp upload, fresh-extracted `v4msb-bench-quick` |
+| **Full HF dataset** | ~1.7 GB | Lite + b4_crossnobis_rdm.npz + M2/M3 predictions | `v4msb-bench-reproduce-{main,supp}` full sweep |
+
+Lite -> Full upgrade path (after extracting the tarball):
 
 ```bash
-v4msb-bench-download --target ~/.v4msb_bench/cache/
-export V4MSB_BENCH_CACHE=~/.v4msb_bench/cache/
+v4msb-bench-download --target ./data/dev_cache/
+export V4MSB_BENCH_CACHE=./data/dev_cache/
 ```
 
-`v4msb-bench-download` invokes `huggingface_hub.snapshot_download` and
-verifies sha256 checksums against `data/checksums.txt` after fetch.
-Pass `--no-verify` to skip the post-download checksum check.
+`v4msb-bench-download` invokes `huggingface_hub.snapshot_download` against
+`Xiaohong07/v4msb-neuropixels-benchmark`, verifies sha256 against
+`data/checksums.txt` after fetch, and overlays the missing M2/M3 +
+b4_crossnobis files into the lite cache. Pass `--no-verify` to skip the
+post-download checksum check.
+
+If you run `v4msb-bench-quick` from the lite tarball without first running
+`v4msb-bench-download`, the CLI exits cleanly with code 2 and prints the
+download command (no Python traceback). The 2-step flow is the canonical
+reviewer cold-start.
 
 ## CLI tools
 

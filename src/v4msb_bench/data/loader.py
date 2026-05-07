@@ -584,7 +584,22 @@ def load_model_predictions(
         raise ValueError(f"Unknown area {area!r}; expected one of {AREAS}.")
 
     rel_path = f"model_predictions/{model.lower()}_{area}.npz"
-    p = _resolve_file(rel_path, cache_path=cache_path)
+    try:
+        p = _resolve_file(rel_path, cache_path=cache_path)
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Required prediction file not found:\n"
+            f"  {rel_path}\n\n"
+            f"This file is part of the FULL data bundle (~1.6 GB across all\n"
+            f"M1-M4 x V4/MSB), which is not shipped in the lite release\n"
+            f"tarball (~250 MB) for OpenReview supp size reasons.\n\n"
+            f"To download the full data bundle from HuggingFace:\n"
+            f"  v4msb-bench-download --target ./data/dev_cache/\n\n"
+            f"Or override cache location to an existing full cache:\n"
+            f"  export V4MSB_BENCH_CACHE=/path/to/full/cache\n\n"
+            f"See README.md 'Reviewer Setup' for the 2-step lite + download flow.\n"
+            f"Original error: {exc}"
+        ) from exc
     with np.load(p) as d:
         y_test = np.asarray(d["y_test"], dtype=np.float32)
         yp_test = np.asarray(d["yp_test"], dtype=np.float32)

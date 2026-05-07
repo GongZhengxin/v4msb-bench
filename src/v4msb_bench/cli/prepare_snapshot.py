@@ -40,6 +40,38 @@ EXCLUDE_DIR_NAMES: frozenset[str] = frozenset({
 # release tarball; included for transparency mode (ICLR/NeurIPS audit submission).
 LEGACY_DIR_NAME: str = "legacy"
 
+# Cache subdirectory excluded by default but selectable via --include-model-predictions.
+# Contains M1-M4 readout predictions for V4 + MSB (~1.6 GB), reproducible by
+# running the model checkpoints against NSD test images. Excluded for the lean
+# release tarball (OpenReview supp upload size limit); included for the
+# self-contained reviewer reproduction tarball (HF dataset is the canonical
+# distribution channel for predictions, see data/download.py).
+CACHE_HEAVY_SUBDIRS: tuple[str, ...] = (
+    "model_predictions",
+)
+
+# In hybrid (default) mode, ship the minimum prediction set v4msb-bench-quick
+# actually loads: M1 V4 + MSB (B5 neural AI step) and M4 V4 (B1 + B7 steps).
+# M4_msb is NOT loaded by quick_verify (B5 uses M1, B1/B7 are V4-only) and
+# is fetched on demand via v4msb-bench-download for full reproduce flows.
+# Audit trail in src/v4msb_bench/cli/quick_verify.py grep:
+#   load_predictions(M4, v4)    line 154 (B1)  + line 255 (B7)
+#   load_predictions(M1, v4)    line 207 (B5)
+#   load_predictions(M1, msb)   line 208 (B5)
+HYBRID_PREDICTION_FILES: tuple[str, ...] = (
+    "model_predictions/m1_v4.npz",
+    "model_predictions/m1_msb.npz",
+    "model_predictions/m4_v4.npz",
+)
+
+# Also drop the heaviest derived artifact (b4_crossnobis_rdm.npz, ~82 MB) from
+# the lite tarball; reproducible from raster via legacy/derived_artifact_sources/
+# compute_crossnobis_rdm.py. B4 evaluator gracefully reports `error` when the
+# crossnobis path is missing, so 1-Pearson canonical path still runs.
+HYBRID_CACHE_EXCLUDE_FILES: tuple[str, ...] = (
+    "b4_crossnobis_rdm.npz",
+)
+
 EXCLUDE_SUFFIXES: tuple[str, ...] = (
     ".egg-info",
 )
@@ -191,6 +223,20 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--include-full",
+        dest="include_full",
+        action="store_true",
+        default=False,
+        help=(
+            "Ship the FULL self-contained tarball: all 8 model_predictions/ "
+            "(~1.6 GB) + b4_crossnobis_rdm.npz (~82 MB). Default off -- the "
+            "lite tarball ships M1+M4 predictions only (sufficient for "
+            "v4msb-bench-quick to reproduce all 4 anchors) and excludes "
+            "b4_crossnobis_rdm.npz (re-derivable via legacy/). Camera-ready "
+            "post-acceptance is the primary use case for --include-full."
+        ),
+    )
+    parser.add_argument(
         "--dry",
         action="store_true",
         help="List the file plan + verify derived metadata, but do not write the tarball.",
@@ -213,7 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"v4msb-bench-prepare-snapshot · repo_root = {repo_root}")
     print(
         f"  output = {args.output}  include_cache={args.include_cache}"
-        f"  include_legacy={args.include_legacy}  dry={args.dry}"
+        f"  include_legacy={args.include_legacy}"
+        f"  include_full={args.include_full}"
+        f"  dry={args.dry}"
     )
 
     # ---- Walk repo --------------------------------------------------------------
@@ -249,7 +297,45 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             print(f"  cache_root = {cache_root}")
-            cache_files = sorted(p for p in cache_root.rglob("*") if p.is_file())
+            all_cache = sorted(p for p in cache_root.rglob("*") if p.is_file())
+
+            def _rel(p: Path) -> str:
+                return p.relative_to(cache_root).as_posix()
+
+            if args.include_full:
+                cache_files = all_cache
+                print(f"  cache mode: FULL ({len(cache_files)} files; --include-full)")
+            else:
+                # Hybrid lite: ship every top-level cache file EXCEPT
+                # HYBRID_CACHE_EXCLUDE_FILES, plus M1+M4 predictions only.
+                hybrid_keep = []
+                hybrid_drop_heavy = []
+                hybrid_drop_predictions = []
+                for p in all_cache:
+                    rel = _rel(p)
+                    if rel in HYBRID_CACHE_EXCLUDE_FILES:
+                        hybrid_drop_heavy.append(p)
+                        continue
+                    if rel.startswith("model_predictions/"):
+                        if rel in HYBRID_PREDICTION_FILES:
+                            hybrid_keep.append(p)
+                        else:
+                            hybrid_drop_predictions.append(p)
+                        continue
+                    hybrid_keep.append(p)
+                cache_files = hybrid_keep
+                drop_pred_bytes = sum(p.stat().st_size for p in hybrid_drop_predictions)
+                drop_heavy_bytes = sum(p.stat().st_size for p in hybrid_drop_heavy)
+                print(
+                    f"  cache mode: HYBRID lite (M1+M4 predictions, no b4_crossnobis_rdm)\n"
+                    f"  excluded: {len(hybrid_drop_predictions)} M2/M3 prediction files "
+                    f"({_human_size(drop_pred_bytes)})\n"
+                    f"  excluded: {len(hybrid_drop_heavy)} heavy derived "
+                    f"({_human_size(drop_heavy_bytes)} -- b4_crossnobis_rdm.npz)\n"
+                    f"  -> shipped {len(cache_files)} files (use --include-full for "
+                    f"the {len(all_cache)}-file self-contained tarball)"
+                )
+
             cache_total_bytes = sum(p.stat().st_size for p in cache_files)
             print(f"  cache files: {len(cache_files)}  ({_human_size(cache_total_bytes)})")
 
@@ -293,7 +379,18 @@ def main(argv: list[str] | None = None) -> int:
 
     t0 = time.time()
     arcname_prefix = "v4msb_bench"
-    with tarfile.open(out_path, mode="w:gz") as tar:
+    # Pick compression by file extension. .tar.xz typically yields 30-40%
+    # smaller archives than .tar.gz on numpy npz payloads (the bulk of the
+    # release tarball), at the cost of slower compression (one-shot anyway).
+    suffix = "".join(out_path.suffixes[-2:]) if out_path.suffix == ".gz" else out_path.suffix
+    if out_path.name.endswith((".tar.xz", ".txz")):
+        mode = "w:xz"
+    elif out_path.name.endswith((".tar.bz2", ".tbz2")):
+        mode = "w:bz2"
+    else:
+        mode = "w:gz"
+    print(f"  tar mode: {mode}")
+    with tarfile.open(out_path, mode=mode) as tar:
         for p in repo_files:
             arcname = f"{arcname_prefix}/{p.relative_to(repo_root).as_posix()}"
             tar.add(p, arcname=arcname, recursive=False)

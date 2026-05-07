@@ -147,6 +147,35 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 (linear flow)
         # Subsequent steps cannot proceed without psth.
         return _final_report(rows, failures, t_total_start)
 
+    # ---- Pre-flight: verify all 3 needed prediction files present.
+    # Lite tarball ships M1+M4 only; missing M2/M3/etc. is OK here. But if any
+    # of M1_v4, M1_msb, M4_v4 is missing, surface the v4msb-bench-download hint
+    # cleanly with exit code 2 rather than letting each step crash with a wall
+    # of traceback.
+    # quick_verify minimum prediction set (audit trail kept in sync with
+    # src/v4msb_bench/cli/prepare_snapshot.py::HYBRID_PREDICTION_FILES).
+    from pathlib import Path as _Path
+    _needed = [("M1", "v4"), ("M1", "msb"), ("M4", "v4")]
+    _missing = [
+        f"{m.lower()}_{a}.npz" for m, a in _needed
+        if not (_Path(resolved.root) / "model_predictions" / f"{m.lower()}_{a}.npz").exists()
+    ]
+    if _missing:
+        print("", file=sys.stderr)
+        print(f"ERROR -- {len(_missing)} prediction file(s) missing from cache:", file=sys.stderr)
+        for fname in _missing:
+            print(f"    {fname}", file=sys.stderr)
+        print("", file=sys.stderr)
+        print("These are NOT shipped in the lite release tarball (~250 MB).", file=sys.stderr)
+        print("To download from HuggingFace before running quick_verify:", file=sys.stderr)
+        print("    v4msb-bench-download --target ./data/dev_cache/", file=sys.stderr)
+        print("    export V4MSB_BENCH_CACHE=./data/dev_cache/", file=sys.stderr)
+        print("    v4msb-bench-quick", file=sys.stderr)
+        print("", file=sys.stderr)
+        print("See README.md 'Reviewer Setup' for the 2-step lite + download flow.",
+              file=sys.stderr)
+        return 2
+
     # ---- Step 2: B1 V4 M4 metric_b_norm median ------------------------------------
     _banner("Step 2 / 5  evaluate_b1(V4, M4) metric_b_norm.median")
     t0 = time.time()
@@ -292,34 +321,50 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 (linear flow)
         })
         failures.append(f"step 4 (evaluate_b7) — exception: {type(exc).__name__}: {exc}")
 
-    # ---- Step 5: B6 lens-3c MSB top-1 EXACT [1,1,1,1] ------------------------------
-    _banner("Step 5 / 5  evaluate_b6 lens-3c MSB top-1 == [1.0, 1.0, 1.0, 1.0] (EXACT)")
+    # ---- Step 5: B6 lens-3c MSB top-1 EXACT [M1=1.0, M4=1.0] (lite tarball scope) ---
+    # The lite tarball ships M1+M4 predictions only; M2/M3 sender-asymmetry
+    # require v4msb-bench-download. quick_verify gates on the M1+M4 pair which
+    # carries the paper sender-asymmetry signature; M2/M3 NaN is expected on
+    # lite, EXACT==1.0 is required when present.
+    _banner("Step 5 / 5  evaluate_b6 lens-3c MSB top-1 (M1+M4 lite scope; M2/M3 deferred)")
     t0 = time.time()
     try:
         out_b6 = evaluate_b6(cache_path=str(resolved.root))
         msb = out_b6["numerical_results"]["lens_3c_msb_topk_overlap"]
         models = ("M1", "M2", "M3", "M4")
         msb_top1 = [float(msb[m]["top_1"]) for m in models]
+        # In lite-tarball mode, M1+M4 must be EXACT 1.0; M2/M3 may be NaN
+        # (predictions not shipped). In full mode, all four must be 1.0.
+        m1_m4_pass = (msb_top1[0] == 1.0 and msb_top1[3] == 1.0)
+        m2_m3_present = (
+            not (msb_top1[1] != msb_top1[1])  # not nan
+            and not (msb_top1[2] != msb_top1[2])
+        )
+        if m2_m3_present:
+            verdict = "PASS" if msb_top1 == [1.0, 1.0, 1.0, 1.0] else "FAIL"
+            anchor_label = "[1.0, 1.0, 1.0, 1.0]"
+        else:
+            verdict = "PASS" if m1_m4_pass else "FAIL"
+            anchor_label = "[1.0, NaN, NaN, 1.0] lite (M1+M4 only)"
         dt = time.time() - t0
-        verdict = "PASS" if msb_top1 == [1.0, 1.0, 1.0, 1.0] else "FAIL"
         print(
             f"  B6 lens-3c MSB top-1 (M1..M4) = {msb_top1} "
-            f"(anchor [1.0, 1.0, 1.0, 1.0]); compute {dt:.1f} s"
+            f"(anchor {anchor_label}); compute {dt:.1f} s"
         )
         rows.append({
             "step": "5",
             "metric": "B6 lens-3c MSB top-1 (M1..M4)",
             "observed": f"{msb_top1}",
-            "anchor": "[1.0, 1.0, 1.0, 1.0]",
-            "band": "EXACT",
+            "anchor": anchor_label,
+            "band": "EXACT (M1+M4 in lite; all 4 in full)",
             "verdict": verdict,
             "dt_s": f"{dt:.1f}",
         })
         if verdict == "FAIL":
             failures.append(
-                f"step 5 (B6 lens-3c MSB top-1) — observed={msb_top1} != "
-                f"[1.0, 1.0, 1.0, 1.0] EXACT (sender-asymmetry signature). "
-                f"Investigate cluster_membership.npz or B6 RRR seed=1234 path."
+                f"step 5 (B6 lens-3c MSB top-1) — observed={msb_top1}; "
+                f"M1+M4 must be EXACT 1.0 (sender-asymmetry signature). "
+                f"Investigate cluster_membership.npz or B6 lens-3c path."
             )
     except Exception as exc:
         dt = time.time() - t0
